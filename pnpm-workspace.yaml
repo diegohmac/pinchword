@@ -1,0 +1,2 @@
+# Settings for pnpm. Packages published less than two weeks ago are refused.
+minimumReleaseAge: 20160
