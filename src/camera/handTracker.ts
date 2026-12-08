@@ -1,8 +1,8 @@
-// Runs MediaPipe Hand Landmarker on the webcam, entirely in this browser.
-// The model and WebAssembly are served from this app (see scripts/fetch-model.mjs);
-// frames and landmarks never leave the page.
+// The model and WebAssembly are served locally. Frames and landmarks stay in the browser.
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision'
 import type { Hand, HandFrame } from './gestures.ts'
+
+type Delegate = 'GPU' | 'CPU'
 
 export type TrackerStatus = 'starting' | 'on' | 'blocked' | 'error'
 
@@ -13,19 +13,27 @@ type Callbacks = {
   onStatus: (status: TrackerStatus, detail?: string) => void
 }
 
-let landmarkerPromise: Promise<HandLandmarker> | null = null
-function getLandmarker(): Promise<HandLandmarker> {
+export const CAMERA_WIDTH = 640
+export const CAMERA_HEIGHT = 480
+/** Target for the 95th percentile of detection time. */
+export const FRAME_BUDGET_MS = 28
+
+let landmarkerPromise: Promise<{ landmarker: HandLandmarker; delegate: Delegate }> | null = null
+function getLandmarker() {
   landmarkerPromise ??= (async () => {
     const fileset = await FilesetResolver.forVisionTasks('/mediapipe-wasm')
-    const options = (delegate: 'GPU' | 'CPU') => ({
-      baseOptions: { modelAssetPath: '/models/hand_landmarker.task', delegate },
-      runningMode: 'VIDEO' as const,
-      numHands: 2,
+    const create = async (delegate: Delegate) => ({
+      landmarker: await HandLandmarker.createFromOptions(fileset, {
+        baseOptions: { modelAssetPath: '/models/hand_landmarker.task', delegate },
+        runningMode: 'VIDEO',
+        numHands: 2,
+      }),
+      delegate,
     })
     try {
-      return await HandLandmarker.createFromOptions(fileset, options('GPU'))
+      return await create('GPU')
     } catch {
-      return await HandLandmarker.createFromOptions(fileset, options('CPU'))
+      return await create('CPU')
     }
   })().catch((e) => {
     landmarkerPromise = null
@@ -51,7 +59,7 @@ export async function startTracker(video: HTMLVideoElement, cb: Callbacks, signa
   cb.onStatus('starting')
   try {
     stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+      video: { width: { ideal: CAMERA_WIDTH }, height: { ideal: CAMERA_HEIGHT }, facingMode: 'user' },
       audio: false,
     })
   } catch (e) {
@@ -70,7 +78,9 @@ export async function startTracker(video: HTMLVideoElement, cb: Callbacks, signa
 
   let landmarker: HandLandmarker
   try {
-    landmarker = await getLandmarker()
+    const hands = await getLandmarker()
+    landmarker = hands.landmarker
+    if (import.meta.env.DEV) devStats?.start(hands.delegate)
   } catch (e) {
     stop()
     cb.onStatus('error', String(e))
@@ -87,6 +97,7 @@ export async function startTracker(video: HTMLVideoElement, cb: Callbacks, signa
     lastVideoTime = video.currentTime
     const t = performance.now()
     const result = landmarker.detectForVideo(video, t)
+    const handMs = performance.now() - t
     const hands: Hand[] = result.landmarks.map((lms, i) => ({
       // Mirror once here so x grows to the writer's right, matching the mirrored preview.
       landmarks: lms.map((p) => ({ x: 1 - p.x, y: p.y, z: p.z })),
@@ -94,54 +105,68 @@ export async function startTracker(video: HTMLVideoElement, cb: Callbacks, signa
       score: result.handedness[i]?.[0]?.score ?? 0,
     }))
     cb.onFrame({ t, hands })
+
+    if (import.meta.env.DEV) devStats?.frame(t, handMs, video)
   }
   raf = requestAnimationFrame(loop)
   return { stop }
 }
 
-const BONES: [number, number][] = [
-  [0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12],
-  [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17],
-]
+// ---- dev only: frame timing, read as window.__trackerStats ---------------------------------
 
-/** Draws hand skeletons (already mirrored coordinates) over the preview. */
-export function drawHands(canvas: HTMLCanvasElement, hands: Hand[], color: string) {
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return
-  const w = (canvas.width = canvas.clientWidth * devicePixelRatio)
-  const h = (canvas.height = canvas.clientHeight * devicePixelRatio)
-  ctx.clearRect(0, 0, w, h)
-  ctx.strokeStyle = color
-  ctx.fillStyle = color
-  ctx.lineWidth = 2 * devicePixelRatio
-  for (const hand of hands) {
-    const pts = hand.landmarks
-    ctx.beginPath()
-    for (const [a, b] of BONES) {
-      const pa = pts[a]
-      const pb = pts[b]
-      if (!pa || !pb) continue
-      ctx.moveTo(pa.x * w, pa.y * h)
-      ctx.lineTo(pb.x * w, pb.y * h)
-    }
-    ctx.stroke()
-    const tip = pts[8]
-    if (tip) {
-      ctx.beginPath()
-      ctx.arc(tip.x * w, tip.y * h, 4 * devicePixelRatio, 0, Math.PI * 2)
-      ctx.fill()
-    }
+const STATS_WINDOW = 300
+
+class Rolling {
+  private xs: number[] = []
+  push(x: number) {
+    this.xs.push(x)
+    if (this.xs.length > STATS_WINDOW) this.xs.shift()
   }
-  if (hands.length === 2) {
-    const a = hands[0]!.landmarks[8]
-    const b = hands[1]!.landmarks[8]
-    if (a && b) {
-      ctx.setLineDash([4 * devicePixelRatio, 4 * devicePixelRatio])
-      ctx.beginPath()
-      ctx.moveTo(a.x * w, a.y * h)
-      ctx.lineTo(b.x * w, b.y * h)
-      ctx.stroke()
-      ctx.setLineDash([])
-    }
+  summary() {
+    const n = this.xs.length
+    if (!n) return { n, mean: null, p95: null }
+    const sorted = [...this.xs].sort((a, b) => a - b)
+    const round = (x: number) => Math.round(x * 10) / 10
+    return { n, mean: round(this.xs.reduce((a, b) => a + b, 0) / n), p95: round(sorted[Math.min(n - 1, Math.floor(n * 0.95))]!) }
   }
 }
+
+function createDevStats() {
+  let s = fresh('GPU')
+  let lastHand = -1
+  let size = ''
+  function fresh(handDelegate: Delegate) {
+    return {
+      handDelegate,
+      handMs: new Rolling(),
+      handIntervalMs: new Rolling(),
+    }
+  }
+  const fps = (interval: number | null) => (interval ? Math.round((1000 / interval) * 10) / 10 : null)
+  const snapshot = () => {
+    const handInterval = s.handIntervalMs.summary()
+    return {
+      handDelegate: s.handDelegate,
+      camera: size,
+      frameBudgetMs: FRAME_BUDGET_MS,
+      handMs: s.handMs.summary(),
+      handIntervalMs: handInterval,
+      handFps: fps(handInterval.mean),
+    }
+  }
+  return {
+    start(handDelegate: Delegate) {
+      s = fresh(handDelegate)
+      lastHand = -1
+      Object.defineProperty(window, '__trackerStats', { configurable: true, get: snapshot })
+    },
+    frame(t: number, handMs: number, video: HTMLVideoElement) {
+      size = `${video.videoWidth}x${video.videoHeight}`
+      s.handMs.push(handMs)
+      if (lastHand >= 0) s.handIntervalMs.push(t - lastHand)
+      lastHand = t
+    },
+  }
+}
+
+const devStats = import.meta.env.DEV ? createDevStats() : null

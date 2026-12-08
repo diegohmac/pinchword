@@ -19,17 +19,8 @@ export function splitScript(text: string): Paragraph[] {
 
 export const joinScript = (paragraphs: Paragraph[]) => paragraphs.map((p) => p.text.trim()).filter(Boolean).join('\n\n')
 
-/** A short title from the script's first sentence. */
-export function scriptTitle(paragraphs: Paragraph[]): string {
-  const first = paragraphs.find((p) => p.text.trim())?.text.trim() ?? ''
-  const sentence = first.split(/(?<=[.!?])\s/)[0] ?? ''
-  const clean = sentence.replace(/[.!?]+$/, '')
-  if (!clean) return 'Untitled script'
-  return clean.length > 48 ? `${clean.slice(0, 47).replace(/\s+\S*$/, '')}…` : clean
-}
-
 export type Direction = 'shorter' | 'longer'
-export const STOP_FACTORS: Record<Direction, [number, number, number]> = {
+const STOP_FACTORS: Record<Direction, [number, number, number]> = {
   shorter: [0.85, 0.7, 0.55],
   longer: [1.15, 1.3, 1.45],
 }

@@ -1,301 +1,257 @@
 import { describe, expect, it } from 'vitest'
 import { type Hand } from '../camera/gestures'
-import { HandsRecognizer } from './recognizer'
+import { HandsRecognizer, type HandsEvent } from './recognizer'
+import { HandPointer } from './pointer'
 import { makeHand } from './testHands'
+
+// pinchDown and pinchEnd ride along with every pinch; most tests leave them out and the
+// 'pinchDown and pinchEnd' block covers them.
+const isEdge = (event: HandsEvent) => event.type === 'pinchDown' || event.type === 'pinchEnd'
+const isGrab = (event: HandsEvent) => event.type === 'pointingPinchStart' || event.type === 'pointingPinchEnd'
+
+function setupOwner() {
+  const pointer = new HandPointer()
+  const recognizer = new HandsRecognizer()
+  return (t: number, ...hands: Hand[]) => {
+    const frame = { t, hands }
+    pointer.update(frame)
+    return recognizer.update(frame, pointer.pointingHand)
+  }
+}
 
 function setup(options?: ConstructorParameters<typeof HandsRecognizer>[0]) {
   const recognizer = new HandsRecognizer(options)
-  return { recognizer, send: (t: number, ...hands: Hand[]) => recognizer.update({ t, hands }) }
+  const all = (t: number, ...hands: Hand[]) => recognizer.update({ t, hands })
+  return { recognizer, all, send: (t: number, ...hands: Hand[]) => all(t, ...hands).filter(event => !isEdge(event)) }
 }
 
-function pair(separation = 0.5) {
+function pinchPair(separation = 0.3) {
   return [
-    makeHand({ shape: 'L', cx: 0.5 - separation / 2 }),
-    makeHand({ shape: 'L', cx: 0.5 + separation / 2 }),
+    makeHand({ shape: 'two', cx: 0.5 - separation / 2, pinchRatio: 0.08 }),
+    makeHand({ shape: 'two', cx: 0.5 + separation / 2, pinchRatio: 0.16 }),
   ] as const
 }
 
-describe('browse', () => {
-  it.each([
-    ['one', 'word', 8],
-    ['two', 'sentence', 8],
-    ['three', 'paragraph', 12],
-  ] as const)('uses %s to browse by %s after three stable frames', (shape, unit, tipIndex) => {
-    const { send } = setup({ entryMs: 0 })
-    const hand = makeHand({ shape })
-    const tip = hand.landmarks[tipIndex]!
-    const moved = makeHand({ shape, cx: 0.7, cy: 0.42 })
-    const movedTip = moved.landmarks[tipIndex]!
-    expect(send(0, moved)).toEqual([])
-    expect(send(10, moved)).toEqual([])
-    expect(send(30, hand)).toEqual([{ type: 'browse', unit, x: tip.x, y: tip.y, heldMs: 30 }])
-    const [browse] = send(47, moved)
-    expect(browse).toMatchObject({ type: 'browse', unit, heldMs: 47 })
-    if (browse?.type !== 'browse') throw new Error('Expected browse')
-    expect(browse.x).toBeCloseTo(tip.x + 0.4 * (movedTip.x - tip.x))
-    expect(browse.y).toBeCloseTo(tip.y + 0.4 * (movedTip.y - tip.y))
+describe('pinchDown and pinchEnd', () => {
+  const closed = makeHand({ shape: 'two', pinchRatio: 0.16 })
+  const open = makeHand({ shape: 'two', pinchRatio: 0.42 })
+
+  it('announces a pinch once on its second closed frame, and its release however long it lasted', () => {
+    const { all } = setup()
+    expect(all(0, open)).toEqual([])
+    expect(all(10, closed)).toEqual([])
+    expect(all(40, closed)).toEqual([{ type: 'pinchDown', downAt: 10, x: closed.landmarks[8]!.x, y: closed.landmarks[8]!.y }])
+    expect(all(2000, closed)).toEqual([])
+    expect(all(2040, open)).toEqual([{ type: 'pinchEnd', downAt: 10 }])
   })
 
-  it('pauses through one missed frame and restarts the hold and filter after two', () => {
-    const { send } = setup({ entryMs: 0 })
-    const one = makeHand()
-    const moved = makeHand({ cx: 0.7 })
-    const other = makeHand({ shape: 'none', handedness: 'Right' })
-    send(0, one)
-    send(10, one)
-    send(20, one)
-    expect(send(30, one, other)).toEqual([])
-    expect(send(40, one)).toMatchObject([{ type: 'browse', heldMs: 40 }])
-    expect(send(50)).toEqual([])
-    expect(send(60, other)).toEqual([])
-    expect(send(70, moved)).toEqual([])
-    expect(send(80, moved)).toEqual([])
-    expect(send(90, moved)).toEqual([
-      { type: 'browse', unit: 'word', x: moved.landmarks[8]!.x, y: moved.landmarks[8]!.y, heldMs: 20 },
+  it('starts on knuckle reach near the wrist and stays down when that reach dips', () => {
+    const { all } = setup()
+    const reaching = makeHand({ shape: 'fist', indexTip: [0.16, -1.02], pinchRatio: 0.1 })
+    const curled = makeHand({ shape: 'fist', pinchRatio: 0.3 })
+    expect(all(0, reaching)).toEqual([])
+    expect(all(20, curled)).toMatchObject([{ type: 'pinchDown', downAt: 0 }])
+    expect(all(40, curled)).toEqual([])
+    expect(all(800, open)).toEqual([{ type: 'pinchEnd', downAt: 0 }])
+  })
+
+  it('ignores a single closed frame and announces both pinches in a pair', () => {
+    const { all } = setup()
+    all(0, open)
+    all(10, closed)
+    expect(all(40, open)).toEqual([])
+    const [left, right] = pinchPair()
+    expect(all(100, left, right).filter(isEdge)).toEqual([])
+    expect(all(140, left, right).filter(isEdge)).toEqual([
+      { type: 'pinchDown', downAt: 100, x: left.landmarks[8]!.x, y: left.landmarks[8]!.y },
+      { type: 'pinchDown', downAt: 100, x: right.landmarks[8]!.x, y: right.landmarks[8]!.y },
     ])
+    const leftOpen = makeHand({ shape: 'two', cx: 0.35 })
+    expect(all(180, leftOpen, right).filter(isEdge)).toEqual([{ type: 'pinchEnd', downAt: 100 }])
+    expect(all(200, leftOpen).filter(isEdge)).toEqual([])
+    expect(all(351, leftOpen).filter(isEdge)).toEqual([{ type: 'pinchEnd', downAt: 100 }])
+    expect(all(400, leftOpen).filter(isEdge)).toEqual([])
   })
 
-  it('waits for a shape to hold 150 ms, so shapes passed through on the way never browse', () => {
-    const { send } = setup()
-    const one = makeHand()
-    const three = makeHand({ shape: 'three' })
-    for (const t of [0, 30, 60, 90, 120]) expect(send(t, one)).toEqual([])
-    expect(send(150, one)).toMatchObject([{ type: 'browse', unit: 'word' }])
-    for (const t of [180, 210, 240]) expect(send(t, three)).toEqual([])
-    expect(send(270, makeHand({ shape: 'flat' }))).toEqual([])
+  it('expires a missing pinch independently of the visible pinch', () => {
+    const { all } = setup()
+    const [left, right] = pinchPair()
+    all(0, left, right)
+    all(20, left, right)
+    all(30, left)
+    expect(all(180, left)).toEqual([])
+    expect(all(181, left)).toEqual([{ type: 'pinchEnd', downAt: 0 }])
+    expect(all(220, left, right)).toEqual([])
+    expect(all(240, left, right)).toMatchObject([{ type: 'pinchDown', downAt: 220 }])
+    const rightOpen = makeHand({ shape: 'two', cx: 0.65 })
+    expect(all(260, left, rightOpen)).toEqual([{ type: 'pinchEnd', downAt: 220 }])
   })
 
-  it('requires consecutive entry frames and starts a separate hold when switching units', () => {
-    const { send } = setup({ entryMs: 0 })
-    const one = makeHand()
-    const two = makeHand({ shape: 'two' })
-    send(0, one)
-    send(10, one)
-    expect(send(20, two)).toEqual([])
-    expect(send(30, one)).toEqual([])
-    expect(send(40, one)).toEqual([])
-    expect(send(50, one)).toMatchObject([{ type: 'browse', unit: 'word', heldMs: 50 }])
-    expect(send(70, two)).toEqual([])
-    expect(send(80, two)).toEqual([])
-    expect(send(100, two)).toMatchObject([{ type: 'browse', unit: 'sentence', heldMs: 30 }])
-  })
-})
-
-describe('pinch', () => {
-  it('fires at the midpoint after 150 ms, then waits for the hand to open', () => {
-    const { send } = setup()
-    const pinch = makeHand({ shape: 'pinch' })
-    const moved = makeHand({ shape: 'pinch', cx: 0.66 })
-    const index = moved.landmarks[8]!
-    const thumb = moved.landmarks[4]!
-    expect(send(10, pinch)).toEqual([])
-    expect(send(159, pinch)).toEqual([])
-    expect(send(160, moved)).toEqual([{ type: 'pinch', x: (index.x + thumb.x) / 2, y: (index.y + thumb.y) / 2 }])
-    const other = makeHand({ shape: 'none', handedness: 'Right' })
-    expect(send(500, moved, other)).toEqual([])
-    expect(send(510, other)).toEqual([])
-    expect(send(800, moved)).toEqual([])
-    expect(send(950, moved)).toEqual([])
-    expect(send(960, makeHand({ shape: 'none' }))).toEqual([])
-    expect(send(970, moved, other)).toEqual([])
-    expect(send(1119, moved, other)).toEqual([])
-    expect(send(1120, moved, other)).toMatchObject([{ type: 'pinch' }])
-  })
-
-  it('starts the timer again when the pinch opens before it fires', () => {
-    const { send } = setup()
-    const pinch = makeHand({ shape: 'pinch' })
-    send(0, pinch)
-    send(149, makeHand({ shape: 'none' }))
-    expect(send(150, pinch)).toEqual([])
-    expect(send(299, pinch)).toEqual([])
-    expect(send(300, pinch)).toMatchObject([{ type: 'pinch' }])
+  it('after reset(true), a hand still pinching must open before it pinches again', () => {
+    const { all, recognizer } = setup()
+    all(0, closed)
+    all(30, closed)
+    recognizer.reset(true)
+    expect(all(60, closed)).toEqual([])
+    expect(all(90, closed)).toEqual([])
+    expect(all(300, open)).toEqual([])
+    all(330, closed)
+    expect(all(360, closed)).toMatchObject([{ type: 'pinchDown', downAt: 330 }])
   })
 })
 
-describe('pointL', () => {
-  it('requires three solo frames and smooths both position and direction', () => {
+describe('pinchTap', () => {
+  const closed = makeHand({ shape: 'two', pinchRatio: 0.16 })
+  const partlyOpen = makeHand({ shape: 'two', pinchRatio: 0.3 })
+  const open = makeHand({ shape: 'two', pinchRatio: 0.42 })
+
+  it('uses hysteresis on a relaxed pinch and reports the time and index tip from when it closed', () => {
     const { send } = setup()
-    const up = makeHand({ shape: 'L' })
-    const right = makeHand({ shape: 'L', cx: 0.6, cy: 0.5, rotation: Math.PI / 2 })
-    expect(send(0, up)).toEqual([])
-    expect(send(10, up)).toEqual([])
-    expect(send(20, up, makeHand({ shape: 'none', handedness: 'Right' }))).toEqual([])
-    expect(send(30, up)).toEqual([])
-    expect(send(40, up)).toEqual([])
-    const tip = up.landmarks[8]!
-    expect(send(50, up)).toEqual([{ type: 'pointL', angle: Math.PI / 2, x: tip.x, y: tip.y }])
-    const [point] = send(60, right)
-    if (point?.type !== 'pointL') throw new Error('Expected pointL')
-    expect(point.angle).toBeCloseTo(Math.atan2(0.6, 0.4))
-    expect(point.x).toBeCloseTo(0.6 * tip.x + 0.4 * right.landmarks[8]!.x)
-    expect(point.y).toBeCloseTo(0.6 * tip.y + 0.4 * right.landmarks[8]!.y)
-    expect(send(70, makeHand({ shape: 'none' }))).toEqual([])
-    expect(send(80, right)).toEqual([])
-    expect(send(90, right)).toEqual([])
-    const [enteredAgain] = send(100, right)
-    if (enteredAgain?.type !== 'pointL') throw new Error('Expected pointL')
-    expect(enteredAgain.angle).toBeCloseTo(0)
+    expect(send(0, partlyOpen)).toEqual([])
+    expect(send(10, closed)).toEqual([])
+    expect(send(50, makeHand({ shape: 'two', cx: 0.52, pinchRatio: 0.3 }))).toEqual([])
+    expect(send(80, makeHand({ shape: 'two', cx: 0.53, pinchRatio: 0.42 }))).toEqual([
+      { type: 'pinchTap', downAt: 10, x: closed.landmarks[8]!.x, y: closed.landmarks[8]!.y },
+    ])
+    expect(send(100, open)).toEqual([])
   })
 
-  it('carries on through a loose L, but a loose L alone never starts one', () => {
+  it.each([40, 700])('accepts a held pinch lasting %i ms', duration => {
     const { send } = setup()
-    const loose = makeHand({ thumb: 'borderlineExtended' })
-    const up = makeHand({ shape: 'L' })
-    for (const t of [0, 10, 20, 30]) expect(send(t, loose)).toEqual([])
-    expect(send(40, up)).toEqual([])
-    expect(send(50, loose)).toEqual([])
-    expect(send(60, up)).toEqual([])
-    expect(send(70, up)).toMatchObject([{ type: 'pointL' }])
-    expect(send(80, loose)).toMatchObject([{ type: 'pointL' }])
-    expect(send(90, loose)).toMatchObject([{ type: 'pointL' }])
-    // One finger (the thumb drifting in) carries it on too; another shape ends it.
-    expect(send(100, makeHand())).toMatchObject([{ type: 'pointL' }])
-    expect(send(110, makeHand({ shape: 'two' }))).toEqual([])
-    expect(send(120, loose)).toEqual([])
+    send(0, closed)
+    send(20, closed)
+    expect(send(duration, open)).toMatchObject([{ type: 'pinchTap', downAt: 0 }])
   })
 
-  it('smooths across the angle wrap instead of sweeping toward zero', () => {
-    const { send } = setup({ entryFrames: 1 })
-    const delta = 0.08
-    const before = makeHand({ shape: 'L', rotation: -Math.PI / 2 + delta })
-    const after = makeHand({ shape: 'L', rotation: -Math.PI / 2 - delta })
-    const [first] = send(0, before)
-    const [second] = send(10, after)
-    const [third] = send(20, after)
-    if (first?.type !== 'pointL' || second?.type !== 'pointL' || third?.type !== 'pointL') {
-      throw new Error('Expected pointL')
-    }
-    expect(first.angle).toBeCloseTo(Math.PI - delta)
-    expect(second.angle).toBeCloseTo(Math.atan2(0.2 * Math.sin(delta), -Math.cos(delta)))
-    expect(third.angle).toBeCloseTo(Math.atan2(-0.28 * Math.sin(delta), -Math.cos(delta)))
+  it.each([39, 701])('rejects a held pinch lasting %i ms', duration => {
+    const { send } = setup()
+    send(0, closed)
+    send(20, closed)
+    expect(send(duration, open)).toEqual([])
+  })
+
+  it('ignores a single closed frame even if the release frame arrives late', () => {
+    const { send } = setup()
+    send(0, closed)
+    expect(send(60, open)).toEqual([])
+  })
+
+  it('rejects a drag even if the hand returns to where the pinch started', () => {
+    const { send } = setup()
+    send(0, closed)
+    send(20, makeHand({ shape: 'two', cx: 0.58, pinchRatio: 0.16 }))
+    send(40, closed)
+    expect(send(80, open)).toEqual([{ type: 'pinchDragEnd' }])
+  })
+
+  it('checks travel on the release frame as well', () => {
+    const { send } = setup()
+    send(0, closed)
+    send(20, closed)
+    expect(send(80, makeHand({ shape: 'two', cx: 0.58, pinchRatio: 0.42 }))).toEqual([])
+  })
+
+  it('requires a visible release and keeps the pinch through 150 ms of dropout', () => {
+    const { send } = setup()
+    send(0, closed)
+    send(20, closed)
+    expect(send(30)).toEqual([])
+    expect(send(179)).toEqual([])
+    expect(send(180, open)).toMatchObject([{ type: 'pinchTap', downAt: 0 }])
+  })
+
+  it('cancels a missing hand even if the first frame past the timeout shows it open', () => {
+    const { send } = setup()
+    send(0, closed)
+    send(20, closed)
+    expect(send(30)).toEqual([])
+    expect(send(181, open)).toEqual([])
+    send(200, closed)
+    send(220, closed)
+    expect(send(260, open)).toMatchObject([{ type: 'pinchTap', downAt: 200 }])
+  })
+
+  it('matches a returning pinch separately from the visible hand carrying the same label', () => {
+    const { send } = setup()
+    const [left] = pinchPair()
+    const leftOpen = makeHand({ shape: 'two', cx: 0.35 })
+    const rightOpen = makeHand({ shape: 'two', cx: 0.65 })
+    send(0, left, rightOpen)
+    send(20, rightOpen, left)
+    expect(send(40, rightOpen)).toEqual([])
+    expect(send(60, rightOpen, leftOpen)).toMatchObject([{ type: 'pinchTap', downAt: 0, x: left.landmarks[8]!.x }])
+  })
+
+  it('uses threshold options', () => {
+    const { send } = setup({ pinchDownRatio: 0.32, pinchUpRatio: 0.44 })
+    send(0, partlyOpen)
+    send(20, partlyOpen)
+    expect(send(50, open)).toEqual([])
+    expect(send(80, makeHand({ shape: 'two', pinchRatio: 0.5 }))).toMatchObject([{ type: 'pinchTap', downAt: 0 }])
+
+  })
+
+  it('rules out both taps even when the two pinches overlap for only one frame', () => {
+    const { send } = setup()
+    const [left, right] = pinchPair()
+    const leftOpen = makeHand({ shape: 'two', cx: 0.35 })
+    const rightOpen = makeHand({ shape: 'two', cx: 0.65 })
+    send(0, left)
+    send(20, left)
+    expect(send(40, right, left)).toEqual([])
+    expect(send(70, right, leftOpen)).toEqual([])
+    expect(send(120, rightOpen)).toEqual([])
   })
 })
 
-describe('span', () => {
-  // Hands from makeHand are 0.12 long (wrist to middle knuckle), so 0.3 apart is 2.5 hand lengths.
-  const opts = {}
-  const handsApart = (events: ReturnType<HandsRecognizer['update']>) => {
-    const move = events.find((e) => e.type === 'spanMove')
-    if (move?.type !== 'spanMove') throw new Error('Expected spanMove')
-    return move.hands
-  }
+describe('knob grab', () => {
+  const ownerOpen = makeHand({ shape: 'one', cx: 0.3 })
+  const ownerPinch = makeHand({ shape: 'pinch', cx: 0.3 })
+  const otherPinch = makeHand({ shape: 'pinch', cx: 0.7, handedness: 'Right' })
+  const grab = { type: 'pointingPinchStart' }
+  const release = { type: 'pointingPinchEnd' }
 
-  it('measures the fingertips in hand lengths, after four frames, smoothed', () => {
-    const { send } = setup(opts)
-    expect(send(0, ...pair(0.3))).toEqual([])
-    expect(send(10, ...[...pair(0.3)].reverse())).toEqual([])
-    expect(send(20, ...pair(0.3))).toEqual([])
-    const started = send(30, ...pair(0.3))
-    expect(started).toMatchObject([{ type: 'spanStart' }, { type: 'spanMove' }])
-    expect(handsApart(started)).toBeCloseTo(2.5)
-    expect(handsApart(send(40, ...pair(0.6)))).toBeCloseTo(3.5)
+  it('starts on the second closed frame of the owner only and ends on release', () => {
+    const send = setupOwner()
+    expect(send(0, ownerOpen)).toEqual([])
+    expect(send(20, ownerOpen, otherPinch).filter(isGrab)).toEqual([])
+    expect(send(40, ownerOpen, otherPinch).filter(isGrab)).toEqual([])
+    expect(send(60, ownerPinch).filter(isGrab)).toEqual([])
+    expect(send(240, ownerOpen).filter(isGrab)).toEqual([])
+    expect(send(260, ownerPinch).filter(isGrab)).toEqual([])
+    expect(send(280, ownerPinch).filter(isGrab)).toEqual([grab])
+    expect(send(300, ownerPinch).filter(isGrab)).toEqual([])
+    expect(send(320, ownerOpen).filter(isGrab)).toEqual([release])
   })
 
-  it('reads the same with hands nearer the camera', () => {
-    const { send } = setup({ ...opts, spanEntryFrames: 1 })
-    const near = [makeHand({ shape: 'L', cx: 0.2, scale: 0.24 }), makeHand({ shape: 'L', cx: 0.8, scale: 0.24 })]
-    expect(handsApart(send(0, ...near))).toBeCloseTo(2.5)
+  it('ends a grab on overlap and requires another pinch before it can grab again', () => {
+    const send = setupOwner()
+    send(0, ownerPinch)
+    expect(send(20, ownerPinch).filter(isGrab)).toEqual([grab])
+    expect(send(40, ownerPinch, otherPinch).filter(isGrab)).toEqual([release])
+    expect(send(60, ownerPinch, otherPinch).filter(isGrab)).toEqual([])
+    const otherOpen = makeHand({ shape: 'one', cx: 0.7, handedness: 'Right' })
+    expect(send(80, ownerPinch, otherOpen).filter(isGrab)).toEqual([])
+    send(100, ownerOpen)
+    send(120, ownerPinch)
+    expect(send(140, ownerPinch).filter(isGrab)).toEqual([grab])
   })
 
-  it('requires two measuring hands throughout entry', () => {
-    const { send } = setup(opts)
-    for (const t of [0, 10, 20]) expect(send(t, ...pair())).toEqual([])
-    expect(send(30, pair()[0], makeHand({ shape: 'fist', cx: 0.75 }))).toEqual([])
-    for (const t of [40, 50, 60]) expect(send(t, ...pair(0.3))).toEqual([])
-    expect(send(70, ...pair(0.3))).toMatchObject([{ type: 'spanStart' }, { type: 'spanMove' }])
-  })
-
-  it('measures any two hands that are not a fist or thumbs down', () => {
-    const { send } = setup(opts)
-    const loose = makeHand({ thumb: 'borderlineExtended', cx: 0.75 })
-    const open = makeHand({ shape: 'flat', cx: 0.25 })
-    const one = makeHand({ cx: 0.25 })
-    expect(send(0, open, loose)).toEqual([])
-    expect(send(10, one, loose)).toEqual([])
-    expect(send(20, open, makeHand({ shape: 'two', cx: 0.75 }))).toEqual([])
-    expect(send(30, one, loose)).toMatchObject([{ type: 'spanStart' }, { type: 'spanMove' }])
-    expect(send(40, one, makeHand({ shape: 'thumbsDown', cx: 0.75 }))).toEqual([])
-  })
-
-  it('pauses while a hand closes into a fist and then resumes', () => {
-    const { send } = setup({ ...opts, spanEntryFrames: 1 })
-    send(0, ...pair(0.3))
-    const fist = makeHand({ shape: 'fist', cx: 0.75 })
-    const [left] = pair()
-    expect(send(10, left, fist)).toEqual([])
-    expect(send(309, left, fist)).toEqual([])
-    expect(send(310, left, fist)).toEqual([{ type: 'fist', closedAt: 10 }])
-    const resumed = send(320, ...pair(0.24))
-    expect(resumed.map((e) => e.type)).toEqual(['spanMove'])
-    expect(handsApart(resumed)).toBeCloseTo(2.3)
-  })
-
-  it('keeps the span through 250 ms of dropout and ends before a new span starts', () => {
-    const { send } = setup({ ...opts, spanEntryFrames: 1 })
-    send(0, ...pair(0.3))
-    expect(send(10)).toEqual([])
-    expect(send(260)).toEqual([])
-    expect(send(260, ...pair(0.3)).map((e) => e.type)).toEqual(['spanMove'])
-    expect(send(280)).toEqual([])
-    expect(send(531, ...pair(0.3)).map((e) => e.type)).toEqual(['spanEnd', 'spanStart', 'spanMove'])
-    expect(send(540)).toEqual([])
-    expect(send(791)).toEqual([{ type: 'spanEnd' }])
-    expect(send(800)).toEqual([])
+  it('keeps the grab through a brief dropout and releases once when the pinch is lost', () => {
+    const send = setupOwner()
+    send(0, ownerPinch)
+    expect(send(20, ownerPinch).filter(isGrab)).toEqual([grab])
+    expect(send(40).filter(isGrab)).toEqual([])
+    expect(send(140, ownerPinch).filter(isGrab)).toEqual([])
+    expect(send(160).filter(isGrab)).toEqual([])
+    expect(send(310).filter(isGrab)).toEqual([])
+    expect(send(311).filter(isGrab)).toEqual([release])
+    expect(send(350).filter(isGrab)).toEqual([])
   })
 })
 
-describe('open', () => {
-  it('keeps its hold through a frame that reads as three fingers', () => {
-    const { send } = setup()
-    const flat = makeHand({ shape: 'flat' })
-    send(0, flat)
-    send(200, makeHand({ shape: 'three' }))
-    expect(send(500, flat)).toEqual([{ type: 'open', openedAt: 0 }])
-  })
-
-  it('fires once after 500 ms with when the hand opened, and never browses', () => {
-    const { send } = setup()
-    const flat = makeHand({ shape: 'flat' })
-    expect(send(0, flat)).toEqual([])
-    expect(send(20, flat)).toEqual([])
-    expect(send(40, flat)).toEqual([])
-    expect(send(499, flat)).toEqual([])
-    expect(send(500, flat)).toEqual([{ type: 'open', openedAt: 0 }])
-    expect(send(900, flat)).toEqual([])
-    expect(send(910, makeHand({ shape: 'fist' }))).toEqual([])
-    expect(send(920, flat)).toEqual([])
-    expect(send(1420, flat)).toEqual([{ type: 'open', openedAt: 920 }])
-  })
-
-  it('ignores open hands while two hands are in view', () => {
-    const { send } = setup()
-    const left = makeHand({ shape: 'flat', cx: 0.25 })
-    const right = makeHand({ shape: 'flat', cx: 0.75, handedness: 'Right' })
-    expect(send(0, left, right)).toEqual([])
-    expect(send(600, left, right)).toEqual([])
-    expect(send(610, left)).toEqual([])
-    expect(send(1110, left)).toEqual([{ type: 'open', openedAt: 610 }])
-  })
-})
-
-describe('fist and thumbsDown', () => {
-  it('keeps separate closure times when hands with the same label enter, reorder and leave', () => {
-    const { send } = setup()
-    const left = makeHand({ shape: 'fist', cx: 0.25 })
-    const right = makeHand({ shape: 'fist', cx: 0.75 })
-    expect(send(0, left)).toEqual([])
-    expect(send(100, right, left)).toEqual([])
-    expect(send(299, right, left)).toEqual([])
-    expect(send(300, left, right)).toEqual([{ type: 'fist', closedAt: 0 }])
-    expect(send(400, right)).toEqual([{ type: 'fist', closedAt: 100 }])
-    expect(send(700, right)).toEqual([])
-    expect(send(710, makeHand({ shape: 'none', cx: 0.75 }))).toEqual([])
-    expect(send(720, right)).toEqual([])
-    expect(send(1020, right)).toEqual([{ type: 'fist', closedAt: 720 }])
-  })
-
-  it('fires once per hand after 500 ms, restarts on release, and never reports thumbs down as a fist', () => {
+describe('thumbsDown', () => {
+  it('fires once per hand after 500 ms, restarts on release, and ignores a fist', () => {
     const { send } = setup()
     const left = makeHand({ shape: 'thumbsDown', cx: 0.25 })
     const right = makeHand({ shape: 'thumbsDown', cx: 0.75, handedness: 'Right' })
@@ -314,14 +270,129 @@ describe('fist and thumbsDown', () => {
   })
 })
 
-it('clears active spans and pinch latches on reset', () => {
-  const { recognizer, send } = setup({ spanEntryFrames: 1, pinchHoldMs: 10 })
-  const pinch = makeHand({ shape: 'pinch' })
-  send(0, ...pair())
-  send(10, pinch)
-  expect(send(20, pinch)).toMatchObject([{ type: 'pinch' }])
-  recognizer.reset()
-  expect(send(500, pinch)).toEqual([])
-  expect(send(510, pinch)).toMatchObject([{ type: 'pinch' }])
-  expect(send(520, ...pair()).map((e) => e.type)).toEqual(['spanStart', 'spanMove'])
+describe('fist', () => {
+  const fist = makeHand({ shape: 'fist', cx: 0.3 })
+  const released = makeHand({ shape: 'one', cx: 0.3 })
+
+  function setupFist() {
+    const send = setupOwner()
+    return (t: number, ...hands: Hand[]) => send(t, ...hands).filter(event => !isEdge(event) && !isGrab(event))
+  }
+
+  it('fires at 300 ms and needs an observed release before firing again', () => {
+    const send = setupFist()
+    expect(send(10, fist)).toEqual([])
+    expect(send(309, fist)).toEqual([])
+    expect(send(310, fist)).toEqual([{ type: 'fist', closedAt: 10, pointing: true }])
+    expect(send(400)).toEqual([])
+    expect(send(600, fist)).toEqual([])
+    expect(send(900, fist)).toEqual([])
+    expect(send(950, released)).toEqual([])
+    expect(send(1000, fist)).toEqual([])
+    expect(send(1300, fist)).toEqual([{ type: 'fist', closedAt: 1000, pointing: true }])
+  })
+
+  it('does not confirm again when the pointing hand is lost and comes back closed', () => {
+    const send = setupFist()
+    expect(send(0, fist)).toEqual([])
+    expect(send(300, fist)).toEqual([{ type: 'fist', closedAt: 0, pointing: true }])
+    expect(send(400)).toEqual([])
+    expect(send(1000)).toEqual([]) // past the pointer's loss window, so the hand is no longer owned
+    expect(send(1100, fist)).toEqual([])
+    expect(send(1500, fist)).toEqual([])
+  })
+
+  it('gives thumbs down its own hold and ignores a pinch held for longer than a fist', () => {
+    const send = setupFist()
+    const down = makeHand({ shape: 'thumbsDown', cx: 0.3 })
+    const pinch = makeHand({ shape: 'pinch', cx: 0.3 })
+    expect(send(0, down)).toEqual([])
+    expect(send(300, down)).toEqual([])
+    expect(send(500, down)).toEqual([{ type: 'thumbsDown' }])
+    expect(send(600, pinch)).toEqual([])
+    expect(send(900, pinch)).toEqual([])
+  })
+
+  it('marks the other hand’s fist separately even when the hands share a label', () => {
+    const send = setupFist()
+    const other = makeHand({ shape: 'fist', cx: 0.7 })
+    send(0, released)
+    expect(send(20, other, released)).toEqual([])
+    expect(send(320, released, other)).toEqual([{ type: 'fist', closedAt: 20, pointing: false }])
+    expect(send(400, other, fist)).toEqual([])
+    expect(send(700, fist, other)).toEqual([{ type: 'fist', closedAt: 400, pointing: true }])
+  })
+
+  it('prefers the pointing hand when both fists reach the hold together', () => {
+    const send = setupFist()
+    const other = makeHand({ shape: 'fist', cx: 0.7, handedness: 'Right' })
+    send(0, released)
+    expect(send(20, other, fist)).toEqual([])
+    expect(send(320, fist, other)).toEqual([{ type: 'fist', closedAt: 20, pointing: true }])
+    expect(send(340, other, fist)).toEqual([])
+  })
+
+  it('does not drag when the thumb and index touch inside a moving fist', () => {
+    const send = setupFist()
+    const closed = makeHand({ shape: 'fist', cx: 0.3, pinchRatio: 0.1 })
+    const moved = makeHand({ shape: 'fist', cx: 0.3, cy: 0.5, pinchRatio: 0.1 })
+    expect(send(0, closed)).toEqual([])
+    expect(send(40, moved)).toEqual([])
+    expect(send(300, moved)).toEqual([{ type: 'fist', closedAt: 0, pointing: true }])
+  })
+
+  it('does not count a curled index toward a fist hold until its ongoing pinch releases', () => {
+    const send = setupFist()
+    const pinch = makeHand({ shape: 'pinch', cx: 0.3 })
+    const curled = makeHand({ shape: 'fist', cx: 0.3, pinchRatio: 0.3 })
+    const releasedFist = makeHand({ shape: 'fist', cx: 0.3, pinchRatio: 0.5 })
+    send(0, pinch)
+    expect(send(20, curled)).toEqual([])
+    expect(send(320, curled)).toEqual([])
+    expect(send(800, releasedFist)).toEqual([])
+    expect(send(1099, releasedFist)).toEqual([])
+    expect(send(1100, releasedFist)).toEqual([{ type: 'fist', closedAt: 800, pointing: true }])
+  })
+})
+
+describe('pinch drag', () => {
+  const closed = makeHand({ shape: 'two', pinchRatio: 0.1 })
+  const open = makeHand({ shape: 'two' })
+  const raised = makeHand({ shape: 'two', cy: 0.55, pinchRatio: 0.1 })
+  const start = { type: 'pinchDragStart', downAt: 0 }
+  const move = (hand: Hand) => ({ type: 'pinchDragMove', x: hand.landmarks[5]!.x, y: hand.landmarks[5]!.y })
+
+  it('uses landmark 5 for travel and movement and only ends on release', () => {
+    const { send } = setup()
+    const bent = makeHand({ shape: 'two', pinchRatio: 0.1 })
+    for (const index of [4, 8]) bent.landmarks[index]!.y += 0.08
+    expect(send(0, closed)).toEqual([])
+    expect(send(20, bent)).toEqual([])
+    expect(send(40, raised)).toEqual([start, move(raised)])
+    expect(send(60, closed)).toEqual([move(closed)])
+    expect(send(100, open)).toEqual([{ type: 'pinchDragEnd' }])
+    expect(send(120, open)).toEqual([])
+  })
+
+  it('ends on overlap before the second pinch is announced', () => {
+    const { send } = setup()
+    const second = makeHand({ shape: 'two', handedness: 'Right', cx: 0.7, pinchRatio: 0.1 })
+    send(0, closed)
+    expect(send(20, raised)).toEqual([start, move(raised)])
+    expect(send(40, raised, second)).toEqual([{ type: 'pinchDragEnd' }])
+    expect(send(60, raised, second)).toEqual([])
+    expect(send(80, raised, makeHand({ shape: 'two', handedness: 'Right', cx: 0.7 }))).toEqual([])
+    expect(send(100, raised)).toEqual([])
+    expect(send(120, open)).toEqual([])
+  })
+
+  it('ends an announced pinch and drag once after loss', () => {
+    const { all, send } = setup()
+    send(0, closed)
+    expect(send(20, raised)).toEqual([start, move(raised)])
+    expect(all(30)).toEqual([])
+    expect(all(180)).toEqual([])
+    expect(all(181)).toEqual([{ type: 'pinchEnd', downAt: 0 }, { type: 'pinchDragEnd' }])
+    expect(all(200, open)).toEqual([])
+  })
 })

@@ -1,8 +1,52 @@
 import { distance, fingerExtended, isThumbsDown, type Hand } from '../camera/gestures'
 
-export type Shape = 'one' | 'two' | 'three' | 'flat' | 'pinch' | 'L' | 'fist' | 'thumbsDown' | 'none'
+export type Shape = 'fist' | 'thumbsDown' | 'none'
+export type LevelShape = 'one' | 'two' | 'four' | null
 
-export function classifyShape(hand: Hand): Shape {
+const LEVEL_JOINTS = [0, 5, 6, 8, 9, 10, 12, 13, 14, 16, 17, 18, 20]
+const FINGER_FOLDS = [[6, 8], [10, 12], [14, 16], [18, 20]] as const
+export const PINCH_DOWN_RATIO = 0.22
+export const PINCH_UP_RATIO = 0.38
+export const PINCH_REACH = 0.45
+
+export function levelShape(hand: Hand): LevelShape {
+  const { landmarks } = hand
+  if (!LEVEL_JOINTS.every(index => {
+    const point = landmarks[index]
+    return point && Number.isFinite(point.x) && Number.isFinite(point.y)
+  })) return null
+
+  const wrist = landmarks[0]!
+  if (distance(wrist, landmarks[9]!) === 0 || !fingerExtended(hand, 'index')) return null
+  const middle = fingerExtended(hand, 'middle')
+  const ring = fingerExtended(hand, 'ring')
+  const pinky = fingerExtended(hand, 'pinky')
+
+  if (!ring && !pinky) return middle ? 'two' : 'one'
+  if (!middle || !ring) return null
+
+  // A short pinky can miss the extension test even when the hand is open.
+  return pinky || distance(wrist, landmarks[20]!) >= distance(wrist, landmarks[18]!) ? 'four' : null
+}
+
+export function pinchRatio({ landmarks }: Hand): number | undefined {
+  const [wrist, thumb, index, middle] = [landmarks[0], landmarks[4], landmarks[8], landmarks[9]]
+  if (!wrist || !thumb || !index || !middle) return undefined
+  const palmSize = distance(wrist, middle)
+  if (palmSize === 0 || !Number.isFinite(palmSize)) return undefined
+  const ratio = distance(thumb, index) / palmSize
+  return Number.isFinite(ratio) ? ratio : undefined
+}
+
+export function indexReaches({ landmarks }: Hand): boolean {
+  const [wrist, knuckle, index, middle] = [landmarks[0], landmarks[5], landmarks[8], landmarks[9]]
+  if (!wrist || !knuckle || !index || !middle) return false
+  const palmSize = distance(wrist, middle)
+  const reach = distance(knuckle, index)
+  return palmSize > 0 && Number.isFinite(reach) && reach >= PINCH_REACH * palmSize
+}
+
+export function classifyShape(hand: Hand, pinchDownRatio = PINCH_DOWN_RATIO): Shape {
   const { landmarks } = hand
   for (let index = 0; index < 21; index++) {
     const point = landmarks[index]
@@ -10,56 +54,12 @@ export function classifyShape(hand: Hand): Shape {
   }
 
   const wrist = landmarks[0]!
-  const thumbMcp = landmarks[2]!
-  const thumbIp = landmarks[3]!
-  const thumbTip = landmarks[4]!
-  const indexMcp = landmarks[5]!
-  const indexTip = landmarks[8]!
-  const middleMcp = landmarks[9]!
-  const pinkyMcp = landmarks[17]!
-  const palmSize = distance(wrist, middleMcp)
-  if (palmSize === 0) return 'none'
-
-  const index = fingerExtended(hand, 'index')
-  const middle = fingerExtended(hand, 'middle')
-  const ring = fingerExtended(hand, 'ring')
-  const pinky = fingerExtended(hand, 'pinky')
-  if (index && middle && ring && pinky) return 'flat'
-  if (index && middle && !ring && !pinky) return 'two'
-  // The pinky is short, so on a real open hand it often misses the extended test. Three fingers
-  // need it clearly folded, tip nearer the wrist than its middle joint; otherwise the hand is open.
-  if (index && middle && ring) {
-    const pinkyTip = landmarks[20]!
-    const pinkyPip = landmarks[18]!
-    return distance(wrist, pinkyTip) < distance(wrist, pinkyPip) ? 'three' : 'flat'
-  }
-
-  if (distance(thumbTip, indexTip) <= 0.2 * palmSize
-    && distance(wrist, indexTip) >= 1.2 * palmSize
-    && distance(indexMcp, indexTip) >= 0.55 * palmSize) {
-    return 'pinch'
-  }
-
-  if (middle || ring || pinky) return 'none'
-  if (!index) return isThumbsDown(hand) ? 'thumbsDown' : 'fist'
-
-  // Measure along the knuckle line so either hand can turn in the image.
-  const knuckleWidth = distance(pinkyMcp, indexMcp)
-  if (knuckleWidth === 0) return 'none'
-  const sideX = (indexMcp.x - pinkyMcp.x) / knuckleWidth
-  const sideY = (indexMcp.y - pinkyMcp.y) / knuckleWidth
-  const beyondIndex = (thumbTip.x - indexMcp.x) * sideX + (thumbTip.y - indexMcp.y) * sideY
-  const fromThumbBase = (thumbTip.x - thumbMcp.x) * sideX + (thumbTip.y - thumbMcp.y) * sideY
-
-  if (beyondIndex <= 0.12 * palmSize
-    && Math.min(distance(thumbTip, indexMcp), distance(thumbTip, middleMcp)) <= 0.7 * palmSize) {
-    return 'one'
-  }
-
-  const thumbLength = distance(thumbMcp, thumbIp) + distance(thumbIp, thumbTip)
-  if (beyondIndex >= 0.35 * palmSize && fromThumbBase >= 0.35 * palmSize
-    && distance(thumbMcp, thumbTip) >= 0.8 * thumbLength) {
-    return 'L'
-  }
-  return 'none'
+  if (distance(wrist, landmarks[9]!) === 0) return 'none'
+  if ((pinchRatio(hand) ?? Infinity) < pinchDownRatio && indexReaches(hand)) return 'none'
+  if (fingerExtended(hand, 'index') || fingerExtended(hand, 'middle')
+    || fingerExtended(hand, 'ring') || fingerExtended(hand, 'pinky')) return 'none'
+  if (isThumbsDown(hand)) return 'thumbsDown'
+  return FINGER_FOLDS.every(([joint, tip]) => distance(wrist, landmarks[tip]!) < distance(wrist, landmarks[joint]!))
+    ? 'fist'
+    : 'none'
 }

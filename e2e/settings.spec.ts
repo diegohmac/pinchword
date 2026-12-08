@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openHands, closeHand, pointAt } from './browseFixture.ts'
 
 test('settings pick the CLI, model, reasoning and speed, and every request carries them', async ({ page }) => {
   let fastChecks = 0
@@ -11,14 +12,10 @@ test('settings pick the CLI, model, reasoning and speed, and every request carri
     bodies.push(r.request().postDataJSON())
     return r.fulfill({ json: { variants: ['a b', 'a', 'b'].map((text, i) => ({ stop: i + 1, text })) } })
   })
-  await page.goto('/')
-  await page.evaluate(() => localStorage.clear())
-  await page.reload()
-  await page.getByLabel('Script').fill('One two three four five six seven eight nine ten.\n\nEleven twelve.')
-  await page.getByLabel('Goal').fill('30')
-  await page.getByRole('button', { name: 'Start editing' }).click()
+  await openHands(page, 'One two three four five six seven eight nine ten.\n\nEleven twelve.')
 
-  await page.getByRole('button', { name: 'Settings' }).click()
+  const hands = page.getByRole('dialog', { name: 'Write with hands' })
+  await hands.getByRole('button', { name: 'Settings' }).click()
   const panel = page.getByRole('dialog', { name: 'Model settings' })
   await expect(panel.getByRole('radio', { name: 'Claude CLI' })).toHaveAttribute('aria-checked', 'true')
   await expect(panel.getByLabel('Model')).toHaveValue('claude-haiku-5-5')
@@ -36,28 +33,21 @@ test('settings pick the CLI, model, reasoning and speed, and every request carri
   await panel.getByRole('radio', { name: 'High', exact: true }).click()
   await panel.getByRole('radio', { name: 'Fast' }).click()
   await page.screenshot({ path: 'test-results/shots/settings-codex.png' })
+  // Escape closes the panel without leaving the camera mode.
   await page.keyboard.press('Escape')
   await expect(panel).toHaveCount(0)
+  await expect(page.getByText('Browsing paragraphs')).toBeVisible()
 
-  await page.locator('[data-pid]').first().hover()
-  await page.getByRole('button', { name: 'Shorten' }).click()
-  await expect(page.getByText('3 shorter versions')).toBeVisible()
+  // Focusing a paragraph asks for versions with the chosen settings.
+  await pointAt(page, page.locator('[data-unit="paragraph"]').filter({ hasText: 'One two three' }))
+  await closeHand(page)
+  await expect.poll(() => bodies.length).toBeGreaterThan(0)
   expect(bodies[0]!.settings).toEqual({ cli: 'codex', model: 'gpt-6-luna', effort: 'high', fast: true })
 
-  // Saved in this browser.
-  await page.keyboard.press('Escape')
+  // Saved in this browser: a reload opens the camera mode with the saved script and settings.
   await page.reload()
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await hands.getByRole('button', { name: 'Settings' }).click()
   await expect(panel.getByLabel('Model')).toHaveValue('gpt-6-luna')
   await panel.getByRole('button', { name: 'Done' }).click()
   await expect(panel).toHaveCount(0)
-
-  // Hands mode has the same panel, and Escape closes it without leaving the mode.
-  await page.getByRole('button', { name: 'Write with hands' }).click()
-  await page.getByRole('button', { name: 'Turn on camera' }).click()
-  await page.getByRole('dialog', { name: 'Write with hands' }).getByRole('button', { name: 'Settings' }).click()
-  await expect(panel).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(panel).toHaveCount(0)
-  await expect(page.getByText('Browsing words')).toBeVisible()
 })
