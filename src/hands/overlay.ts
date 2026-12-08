@@ -28,10 +28,12 @@ export function drawOverlay(
   const scale = Math.max(W / vw, H / vh)
   const toScreen = (p: { x: number; y: number }) => ({ x: (W - vw * scale) / 2 + p.x * vw * scale, y: (H - vh * scale) / 2 + p.y * vh * scale })
   const tips = frame.hands.flatMap((h) => (h.landmarks[8] ? [toScreen(h.landmarks[8])] : []))
-  const marker = getComputedStyle(canvas).getPropertyValue('--hm-marker').trim() || '#f6e27a'
+  const style = getComputedStyle(canvas)
+  const marker = style.getPropertyValue('--hm-marker').trim() || '#f2cf45'
+  const ink = style.getPropertyValue('--hm-fg').trim() || '#1d1f23'
   // The whole hand, as the tracker sees it, so the writer can tell what shape it reads.
-  ctx.strokeStyle = 'rgba(243,239,230,.55)'
-  ctx.lineWidth = 2
+  ctx.strokeStyle = `color-mix(in srgb, ${ink} 55%, transparent)`
+  ctx.lineWidth = 1.5
   for (const hand of frame.hands) {
     const pts = hand.landmarks.map(toScreen)
     ctx.beginPath()
@@ -43,19 +45,19 @@ export function drawOverlay(
       ctx.lineTo(pb.x, pb.y)
     }
     ctx.stroke()
-    ctx.fillStyle = 'rgba(243,239,230,.85)'
+    ctx.fillStyle = `color-mix(in srgb, ${ink} 85%, transparent)`
     for (const i of [4, 12, 16, 20]) {
       const p = pts[i]
       if (!p) continue
       ctx.beginPath()
-      ctx.arc(p.x, p.y, 4, 0, Math.PI * 2)
+      ctx.arc(p.x, p.y, 2, 0, Math.PI * 2)
       ctx.fill()
     }
   }
   ctx.fillStyle = marker
   for (const t of tips) {
     ctx.beginPath()
-    ctx.arc(t.x, t.y, 7, 0, Math.PI * 2)
+    ctx.arc(t.x, t.y, 4, 0, Math.PI * 2)
     ctx.fill()
   }
 }

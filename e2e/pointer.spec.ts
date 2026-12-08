@@ -21,7 +21,7 @@ const LONG_SCRIPT = Array.from({ length: 28 }, (_, i) =>
 const paragraph = (page: Page, phrase: string) => page.locator('[data-unit="paragraph"]').filter({ hasText: phrase })
 const sentence = (page: Page, phrase: string) => page.locator('[data-unit="sentence"]').filter({ hasText: phrase })
 const word = (page: Page, phrase: string) => page.locator('[data-unit="word"]').and(page.getByText(phrase, { exact: true }))
-const currentLevel = (page: Page) => page.locator('.hm-levels [aria-current="step"]')
+const currentLevel = (page: Page) => page.locator('.hm-legend .now [data-level]')
 const glow = (page: Page) => page.locator('.hm-glow')
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const mark = (page: Page) => page.locator('.hm-mark')
@@ -362,7 +362,7 @@ test('a pinched word knob turns one option per small nudge, stops both ways and 
   await expect(lit).toHaveText('🤏⟳ Grab and turn the knob ·')
   await turn.nudge(1.8)
   await expect(mark(page)).toHaveText('all but')
-  await expect(button(page, 'all but').locator('.hm-knob-label')).toHaveCSS('background-color', 'rgb(246, 226, 122)')
+  await expect(button(page, 'all but').locator('.hm-knob-label')).toHaveCSS('background-color', 'rgb(242, 207, 69)')
   await expect.poll(() => needleAngle(page)).toBeCloseTo(54)
   await page.screenshot({ path: 'test-results/shots/word-knob-mid-turn.png', style: '.hm-video { visibility: hidden }' })
 

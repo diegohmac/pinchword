@@ -1,6 +1,6 @@
 # Gestiq
 
-A local demo of a writing editor worked with your hands over a full screen camera. The page opens straight into the editor: type or paste any text and edit it there as usual. Once the camera is on, point with one, two or four fingers to highlight a word, sentence or paragraph, close your hand to open it, and turn a knob to pick another word, warm or cool a sentence, or shorten and lengthen a paragraph. Copy text takes the result out.
+A local demo of a writing editor worked with your hands. The page is a plain text editor: type or paste any text and edit it there as usual. The camera image is never shown; while the camera is on, a small box in the corner draws only the hand it tracks. Once the camera is on, point with one, two or four fingers to highlight a word, sentence or paragraph, close your hand to open it, and turn a knob to pick another word, warm or cool a sentence, or shorten and lengthen a paragraph. Copy text takes the result out.
 
 It was inspired by Kat the Poet Engineer's gestural writing demo, and the design is our own.
 
@@ -39,6 +39,7 @@ pnpm e2e          # end to end in the installed Chrome, model stubbed, fake came
 | Finger and thumb pose checks | `src/camera/gestures.ts` |
 | Kept changes, settings | `src/App.tsx`, `src/components/` |
 | The editor: text box and pointing layer | `src/hands/EditText.tsx`, `src/hands/BrowseText.tsx` |
+| Editor look: toolbar, gesture bar, tracked hand box | `src/hands/TopBar.tsx`, `src/hands/Legend.tsx`, `src/hands/overlay.ts`, `src/styles.css` |
 | Camera consent | `src/hands/sessionFlow.ts` |
 | Hands mode: screen, pointer, levels, shapes, gestures | `src/hands/HandsMode.tsx`, `src/hands/pointer.ts`, `src/hands/level.ts`, `src/hands/shapes.ts`, `src/hands/recognizer.ts` |
 | Options, knob and pointing targets | `src/hands/useFocus.ts`, `src/hands/focus.ts`, `src/hands/knob.ts`, `src/hands/Knob.tsx`, `src/hands/targets.ts` |

@@ -8,7 +8,6 @@ import { previewFor } from './focusModel.ts'
 import { FocusOptions, useOptionTargets } from './FocusOptions.tsx'
 import { FocusText } from './FocusText.tsx'
 import { Legend } from './Legend.tsx'
-import { LevelIndicator } from './LevelIndicator.tsx'
 import type { HandPoint } from './pointer.ts'
 import { PointerDot } from './PointerDot.tsx'
 import type { HandsEvent } from './recognizer.ts'
@@ -30,7 +29,7 @@ type Props = {
   settingsOpen: boolean
 }
 
-/** The one screen: the text to type in, with the hands editing on top of it once the camera is on. */
+/** The one screen: a plain text editor, with the hands editing on top of it once the camera is on. */
 export function HandsMode({ draft, provider, onChange, onKeep, onOpenSettings, settingsOpen }: Props) {
   const settingsOpenRef = useRef(settingsOpen)
   settingsOpenRef.current = settingsOpen
@@ -132,21 +131,16 @@ export function HandsMode({ draft, provider, onChange, onKeep, onOpenSettings, s
 
   return (
     <main className="hm">
-      <video ref={videoRef} className="hm-video" muted playsInline />
-      <div className="hm-wash" />
-      <canvas ref={canvasRef} className="hm-canvas" />
-
       <TopBar
         focus={focus}
         browseKind={browseKind}
-        browsing={cameraOn}
+        cameraOn={cameraOn}
         words={words}
         text={draft.text}
         onTurnOnCamera={camera === 'off' ? turnOnCamera : null}
         onOpenSettings={onOpenSettings}
       />
 
-      {cameraOn && !focus && <LevelIndicator level={browseKind} />}
       <div key={focus ? 'options' : 'browse'} ref={textRef}
         className={`hm-text ${focus ? `hm-focus-${focus.unit.kind} hm-focus-${focus.status}` : 'hm-browse'}`}>
         {focus ? (
@@ -173,6 +167,11 @@ export function HandsMode({ draft, provider, onChange, onKeep, onOpenSettings, s
         <FocusOptions focus={focus} targets={options.registry} keep={keepOption} leave={leave}
           retry={() => openFocus(focus.unit)} knobRef={knobRef} grabbed={grabbed} />
       )}
+      {/* The tracked hand, drawn small without the camera image, so the writer can tell which shape it reads. */}
+      <div className="hm-peek" hidden={!cameraOn} aria-hidden="true">
+        <video ref={videoRef} className="hm-video" muted playsInline />
+        <canvas ref={canvasRef} className="hm-canvas" />
+      </div>
       {cameraOn && <PointerDot ref={dotRef} inactive={focus?.status === 'loading'} />}
       {cameraOn && <Legend focus={focus} browseKind={browseKind} grabbed={grabbed} />}
 

@@ -1,9 +1,9 @@
 import type { Focus, Kind } from './focusModel.ts'
 
 type LegendProps = { focus: Focus | null; browseKind: Kind; grabbed: boolean }
-type Item = { icons: string[]; text: string; lit?: boolean }
+type Item = { icons: string[]; text: string; lit?: boolean; level?: Kind }
 
-const browseItems = [
+const browseItems: Item[] = [
   { icons: ['☝️'], text: 'Words', level: 'word' },
   { icons: ['✌️'], text: 'Sentences', level: 'sentence' },
   { icons: ['🖐'], text: 'Paragraphs', level: 'paragraph' },
@@ -12,10 +12,10 @@ const browseItems = [
 ]
 
 function legendItems(items: Item[]) {
-  return items.map(({ icons, text, lit }, index) => (
+  return items.map(({ icons, text, lit, level }, index) => (
     <span key={text} className={lit ? 'now' : undefined}>
       {icons.map((icon, index) => <i key={index}>{icon}</i>)}
-      {' '}{text}
+      {' '}{level ? <em data-level={level}>{text}</em> : text}
       {index < items.length - 1 && <b aria-hidden="true">{' · '}</b>}
     </span>
   ))
