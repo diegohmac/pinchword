@@ -17,41 +17,52 @@ type BrowseUnitProps = Range & {
 function BrowseUnit({ kind, pid, start, end, picked, children }: BrowseUnitProps) {
   const id = browseTargetId(kind, pid, start)
   return (
-    <span className={picked === id ? 'hm-glow' : 'hm-quiet'} data-unit={kind} data-start={start} data-end={end}>
+    <span className={picked === id ? 'hm-glow' : undefined} data-unit={kind} data-start={start} data-end={end}>
       {children}
     </span>
   )
 }
 
 type BrowseTextProps = {
+  text: string
   paragraphs: readonly Paragraph[]
   segments: ReadonlyMap<string, Segments>
   level: Kind
   picked: string | null
 }
 
-export function BrowseText({ paragraphs, segments, level, picked }: BrowseTextProps) {
-  return paragraphs.map(({ id, text }) => {
+/**
+ * The text exactly as typed, split into the units the hand can point at. It sits behind the
+ * text box with see-through letters and the same layout, so only the glow shows.
+ */
+export function BrowseText({ text, paragraphs, segments, level, picked }: BrowseTextProps) {
+  let after = 0
+  const out: ReactNode[] = []
+  for (const { id, text: ptext, start } of paragraphs) {
+    out.push(text.slice(after, start))
+    after = start + ptext.length
     const segs = segments.get(id)
-    const ranges = level === 'paragraph' ? [{ start: 0, end: text.length }] : segs?.[`${level}s`] ?? []
+    const ranges = level === 'paragraph' ? [{ start: 0, end: ptext.length }] : segs?.[`${level}s`] ?? []
     let at = 0
-    return (
-      <p key={id} data-pid={id} className="hm-quiet">
+    out.push(
+      <span key={id} data-pid={id}>
         {ranges.map(range => {
           // Keep the text between targets, including spaces and punctuation.
-          const gap = text.slice(at, range.start)
+          const gap = ptext.slice(at, range.start)
           at = range.end
           return (
             <Fragment key={range.start}>
               {gap}
               <BrowseUnit kind={level} pid={id} {...range} picked={picked}>
-                {text.slice(range.start, range.end)}
+                {ptext.slice(range.start, range.end)}
               </BrowseUnit>
             </Fragment>
           )
         })}
-        {text.slice(at)}
-      </p>
+        {ptext.slice(at)}
+      </span>,
     )
-  })
+  }
+  out.push(text.slice(after))
+  return out
 }

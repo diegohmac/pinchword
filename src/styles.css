@@ -44,14 +44,6 @@ button { font: inherit; cursor: pointer; }
 .btn:disabled { opacity: .45; cursor: default; }
 .btn.primary { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
 
-/* start */
-.start { padding: 20px 16px; }
-.start h1 { font-size: 18px; font-weight: 600; margin: 0 0 12px; }
-.paste { width: 100%; min-height: 220px; resize: vertical; border: 1px solid var(--border); border-radius: calc(var(--radius) - 2px); padding: 12px 14px; font-family: var(--serif); font-size: 15px; line-height: 1.55; background: transparent; color: var(--foreground); }
-.goalrow { display: flex; align-items: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; font-size: 13px; }
-.goalrow input { width: 64px; border: 1px solid var(--border); border-radius: calc(var(--radius) - 2px); padding: 6px 10px; font-size: 14px; background: transparent; color: var(--foreground); font-variant-numeric: tabular-nums; }
-.goalrow .hint { color: var(--muted-foreground); }
-.goalrow .btn.primary { margin-left: auto; }
 
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 50; display: flex; gap: 14px; align-items: center; padding: 11px 16px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--border); box-shadow: 0 6px 24px rgb(0 0 0 / .18); font-size: 13px; white-space: nowrap; }
 
@@ -87,7 +79,22 @@ button { font: inherit; cursor: pointer; }
 .hm-text { position: absolute; left: 4vw; top: var(--hm-text-top); bottom: var(--hm-text-bottom); width: min(44vw, 34em); overflow-y: auto; font-family: var(--serif); line-height: 1.55; }
 .hm-text p { margin: 0 0 .7em; }
 .hm-browse { padding: 4px; overflow-wrap: anywhere; }
-.hm-quiet { color: var(--hm-dim); }
+.hm-edit { position: relative; }
+/* The pointing layer and the text box must lay out the same letters in the same places. */
+.hm-edit-mirror, .hm-edit-input {
+  box-sizing: border-box; margin: 0; padding: 0; border: 0; font: inherit; line-height: inherit; letter-spacing: inherit;
+  white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; tab-size: 4;
+  /* Splitting text into spans breaks kerning and ligatures at each edge, so neither layer uses them. */
+  font-kerning: none; font-variant-ligatures: none;
+}
+.hm-edit-mirror { position: absolute; inset: 0; color: transparent; pointer-events: none; }
+.hm-edit-mirror .hm-glow { color: transparent; }
+.hm-edit-input {
+  position: relative; display: block; width: 100%; min-height: 1.6em; resize: none; overflow: hidden;
+  background: transparent; color: var(--hm-paper); caret-color: var(--hm-paper); outline: none;
+}
+.hm-edit-input::placeholder { color: var(--hm-dim); }
+.hm-empty-note { font-family: var(--font-sans); font-size: .72em; line-height: 1.5; color: var(--hm-guide); margin: 1em 0 0; max-width: 32em; }
 .hm-glow {
   color: var(--hm-paper); background: var(--hm-glow); box-shadow: 0 0 0 3px var(--hm-glow);
   border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone;
@@ -200,7 +207,7 @@ button { font: inherit; cursor: pointer; }
 .hm-legend .now { color: var(--hm-paper); }
 .hm-legend .now i { background: var(--hm-marker); color: var(--hm-ink); }
 .hm-rec { position: absolute; right: 3vw; bottom: 22px; font-size: .72em; color: var(--hm-ink); background: var(--hm-marker); padding: 4px 10px; border-radius: 6px; }
-.hm-explain { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(30em, 90vw); padding: 20px 22px; border: 1px solid var(--hm-guide); border-radius: var(--radius); background: color-mix(in oklab, var(--hm-ink) 85%, transparent); font-size: .8em; line-height: 1.5; }
+.hm-explain { position: absolute; right: 4vw; bottom: 8vh; width: min(24em, calc(100vw - 32px)); padding: 20px 22px; border: 1px solid var(--hm-guide); border-radius: var(--radius); background: color-mix(in oklab, var(--hm-ink) 85%, transparent); font-size: .8em; line-height: 1.5; }
 .hm-explain p { margin: 6px 0 0; }
 .hm-actions { display: flex; gap: 8px; margin-top: 14px; }
 .hm-btn { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--hm-guide); background: transparent; color: var(--hm-paper); }

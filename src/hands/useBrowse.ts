@@ -44,7 +44,7 @@ export function useBrowse(paragraphs: readonly Paragraph[], active: boolean, tex
 
     text.scrollTop = scrollPosition.current
     const elements = Array.from(text.querySelectorAll<HTMLElement>('[data-unit]'), el => {
-      const pid = el.closest<HTMLElement>('p[data-pid]')!.dataset.pid!
+      const pid = el.closest<HTMLElement>('[data-pid]')!.dataset.pid!
       const start = Number(el.dataset.start)
       const unit = { kind: level, pid, range: { start, end: Number(el.dataset.end) } }
       return { id: browseTargetId(level, pid, start), el, unit }

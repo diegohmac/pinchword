@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, type RefObject } from 'react'
 import { requestTones, requestVariants, requestWords } from '../lib/api.ts'
-import { joinScript, targetWords, type Draft } from '../lib/doc.ts'
+import { paragraphsOf, targetWords, type Draft } from '../lib/doc.ts'
 import { occurrenceIn, segment } from '../lib/segment.ts'
 import { lengthAtClose } from './focus.ts'
 import type { KnobHandle } from './Knob.tsx'
@@ -54,7 +54,7 @@ export function useFocus(
   const openFocus = useCallback(
     (unit: Unit) => {
       const d = draftRef.current
-      const p = d.paragraphs.find((x) => x.id === unit.pid)
+      const p = paragraphsOf(d.text).find((x) => x.id === unit.pid)
       if (!p) return
       abortRef.current?.abort()
       const ac = new AbortController()
@@ -75,7 +75,7 @@ export function useFocus(
       historyRef.current = []
       releaseKnob()
       setFocus(base)
-      const script = joinScript(d.paragraphs)
+      const script = d.text
       const settle = (patch: Partial<Focus> | null) => {
         const f = focusRef.current
         if (ac.signal.aborted || !f || f.requestId !== requestId) return

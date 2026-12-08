@@ -1,23 +1,31 @@
-// The script as a list of paragraphs, saved in this browser only.
-import { DEFAULT_WPM, spokenWordCount } from './duration.ts'
+// The writer's text, kept exactly as typed and saved in this browser only. Paragraphs are read
+// from it on the fly: runs of non-blank lines, separated by one or more blank lines.
 
-export type Paragraph = { id: string; text: string }
-export type Draft = { paragraphs: Paragraph[]; goalSeconds: number; wpm: number }
+export type Paragraph = { id: string; text: string; start: number }
+export type Draft = { text: string }
 
 const STORAGE_KEY = 'gesture-writing:draft:v1'
-let nextId = 0
-export const newId = () => `p${Date.now().toString(36)}${(nextId++).toString(36)}`
 
-export function splitScript(text: string): Paragraph[] {
-  return text
-    .replace(/\r\n?/g, '\n')
-    .split(/\n\s*\n/)
-    .map((t) => t.replace(/\s*\n\s*/g, ' ').trim())
-    .filter(Boolean)
-    .map((t) => ({ id: newId(), text: t }))
+/** The paragraphs in `text`, with their offsets. Ids follow position, so they hold while nothing above changes. */
+export function paragraphsOf(text: string): Paragraph[] {
+  const out: Paragraph[] = []
+  for (const m of text.matchAll(/[^\n]*\S[^\n]*(?:\n[^\n]*\S[^\n]*)*/g)) out.push({ id: `p${out.length}`, text: m[0], start: m.index })
+  return out
 }
 
-export const joinScript = (paragraphs: Paragraph[]) => paragraphs.map((p) => p.text.trim()).filter(Boolean).join('\n\n')
+/** `text` with paragraph `id` replaced, or null when that paragraph no longer reads `before`. */
+export function replaceParagraph(text: string, id: string, before: string, after: string): string | null {
+  const p = paragraphsOf(text).find((x) => x.id === id)
+  if (!p || p.text !== before) return null
+  return text.slice(0, p.start) + after + text.slice(p.start + before.length)
+}
+
+/** Words as a writer counts them: anything with a letter or digit between spaces. */
+export function wordCount(text: string): number {
+  let n = 0
+  for (const token of text.split(/\s+/)) if (/[\p{L}\p{N}]/u.test(token)) n++
+  return n
+}
 
 export type Direction = 'shorter' | 'longer'
 const STOP_FACTORS: Record<Direction, [number, number, number]> = {
@@ -27,7 +35,7 @@ const STOP_FACTORS: Record<Direction, [number, number, number]> = {
 
 /** Word counts to ask the model for at stops 1 to 3. */
 export function targetWords(text: string, direction: Direction): [number, number, number] {
-  const words = Math.max(1, spokenWordCount(text))
+  const words = Math.max(1, wordCount(text))
   const [a, b, c] = STOP_FACTORS[direction]
   return [a, b, c].map((f) => Math.max(1, Math.round(words * f))) as [number, number, number]
 }
@@ -36,15 +44,13 @@ export function loadDraft(storage: Pick<Storage, 'getItem'> | undefined = global
   try {
     const raw = storage?.getItem(STORAGE_KEY)
     if (!raw) return null
-    const d = JSON.parse(raw) as Partial<Draft>
-    if (!Array.isArray(d.paragraphs) || !d.paragraphs.every((p) => typeof p?.id === 'string' && typeof p?.text === 'string')) {
-      return null
+    const d = JSON.parse(raw) as { text?: unknown; paragraphs?: unknown }
+    if (typeof d.text === 'string') return { text: d.text }
+    // Drafts saved before the text was kept whole: a list of paragraphs.
+    if (Array.isArray(d.paragraphs) && d.paragraphs.every((p) => typeof (p as { text?: unknown })?.text === 'string')) {
+      return { text: (d.paragraphs as { text: string }[]).map((p) => p.text.trim()).filter(Boolean).join('\n\n') }
     }
-    return {
-      paragraphs: d.paragraphs,
-      goalSeconds: typeof d.goalSeconds === 'number' && d.goalSeconds > 0 ? d.goalSeconds : 45,
-      wpm: typeof d.wpm === 'number' && d.wpm > 0 ? d.wpm : DEFAULT_WPM,
-    }
+    return null
   } catch {
     return null
   }

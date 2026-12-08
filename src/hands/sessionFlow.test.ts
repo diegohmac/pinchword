@@ -1,12 +1,18 @@
 import { expect, it } from 'vitest'
-import { initialSession, sessionFlow } from './sessionFlow.ts'
+import { initialCamera, rememberCameraOn } from './sessionFlow.ts'
 
-it('explains camera use before consent and opens the script as soon as consent is given', () => {
-  const stage = initialSession(false)
-  expect(stage).toBe('explain')
-  expect(sessionFlow(stage, { type: 'consent' })).toBe('write')
+const memory = () => {
+  const mem = new Map<string, string>()
+  return { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) }
+}
+
+it('asks with the card until the camera has been turned on once', () => {
+  const storage = memory()
+  expect(initialCamera(storage)).toBe('card')
+  rememberCameraOn(storage)
+  expect(initialCamera(storage)).toBe('on')
 })
 
-it('opens the script directly after prior consent', () => {
-  expect(initialSession(true)).toBe('write')
+it('falls back to the card when storage is blocked', () => {
+  expect(initialCamera({ getItem: () => { throw new Error('blocked') } })).toBe('card')
 })

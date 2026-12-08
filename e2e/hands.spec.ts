@@ -38,23 +38,31 @@ async function browseTo(page: Page, unit: 'word' | 'sentence' | 'paragraph', wor
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
-/** The script as the paste screen shows it after leaving the camera mode. */
-const script = (page: Page) => page.getByLabel('Script')
+/** The text box the writer types in. */
+const script = (page: Page) => page.getByLabel('Text')
 
-test('camera consent goes straight to the script and tracked landmarks move the pointer', async ({ page }) => {
+test('the page opens on an empty editor, and turning on the camera moves the pointer with tracked landmarks', async ({ page }) => {
   await page.goto('/')
-  await page.getByLabel('Script').fill(SCRIPT)
-  await page.getByLabel('Goal').fill('45')
-  await button(page, 'Start editing').click()
-  const hands = page.getByRole('dialog', { name: 'Write with hands' })
+  await expect(page).toHaveTitle('Gestiq')
+  const hands = page.getByRole('main')
+  await expect(hands.locator('.hm-label')).toHaveText('Gestiq')
+  await expect(script(page)).toHaveAttribute('placeholder', 'Type or paste your text here')
+  await expect(script(page)).toBeFocused()
+  await expect(hands.getByText('Your text is saved in this browser only. When you ask for versions, your text is sent to Claude through the Claude CLI on this computer.')).toBeVisible()
+  await expect(hands.getByText('0 words')).toBeVisible()
   await expect(hands.getByText('Edit with your hands')).toBeVisible()
   await expect(hands.getByText('Your camera turns on so this page can follow your hands. Video is processed in this browser and never uploaded or saved.')).toBeVisible()
+  await page.screenshot({ path: 'test-results/shots/editor-empty.png' })
+  await script(page).fill(SCRIPT)
+  await expect(hands.getByText('Your text is saved in this browser only.', { exact: false })).toHaveCount(0)
+  await expect(hands.getByText('90 words')).toBeVisible()
   const pointer = hands.locator('.hm-pointer')
   await expect(pointer).toHaveCount(0)
+  await expect(hands.locator('.hm-legend')).toHaveCount(0)
   await button(page, 'Turn on camera').click()
   await expect(hands.getByText('Browsing paragraphs')).toBeVisible()
   await expect(hands.locator('.hm-text')).toContainText('I used to replace')
-  await expect(hands.getByRole('button')).toHaveText(['Settings', 'Back to script Esc'])
+  await expect(hands.getByRole('button')).toHaveText(['Settings', 'Copy text'])
   await expect(pointer).toBeHidden()
 
   const first = makeHand({ cx: 0.4 })
@@ -105,7 +113,6 @@ test('close on a word, point to preview an alternative and close to keep', async
   await page.screenshot({ path: 'test-results/shots/hands-3-word.png' })
   await closeHand(page)
   await expect(page.getByText('Browsing words')).toBeVisible()
-  await page.keyboard.press('Escape')
   await expect(script(page)).toHaveValue(/look practically broken/)
 })
 
@@ -131,7 +138,6 @@ test('close on a sentence, point at a tone and close to keep', async ({ page }) 
   await page.waitForTimeout(500) // let the scramble settle for the screenshot
   await page.screenshot({ path: 'test-results/shots/hands-4-tone.png' })
   await closeHand(page)
-  await page.keyboard.press('Escape')
   await expect(script(page)).toHaveValue(/Honestly, everyone I knew did it, and those ads made my old phone feel broken\./)
 })
 
@@ -155,7 +161,6 @@ test('close on a paragraph, grab and turn, then keep the shorter version', async
   await turn.release()
   await page.waitForTimeout(LENGTH_KEEP_LOOKBACK_MS)
   await closeHand(page)
-  await page.keyboard.press('Escape')
   await expect(script(page)).toHaveValue(/\n\nLast year I added it all up: almost four thousand dollars over five years\. A trip to Japan\.\n\n/)
 })
 
@@ -175,13 +180,17 @@ test('finger counts leave options open and thumbs down leaves without keeping, i
   await expect(page.getByText('Browsing words')).toBeVisible()
   await expect(page.locator('.hm-knob-option')).toHaveCount(0)
   await expect(page.locator('.hm-glow')).toHaveCount(0)
+  // In the text, Esc and thumbs down do nothing.
   await page.keyboard.press('Escape')
+  await send(page, { type: 'thumbsDown' })
+  await expect(page.getByText('Browsing words')).toBeVisible()
   await expect(script(page)).toHaveValue(/look basically broken/)
 
-  await page.getByRole('button', { name: 'Start editing' }).click()
-  // The camera was already explained, so it starts straight away.
+  await page.reload()
+  // The camera was turned on before, so it starts straight away, on the saved text.
   await expect(page.getByText('Edit with your hands')).toHaveCount(0)
   await expect(page.getByText('Browsing paragraphs')).toBeVisible()
+  await expect(script(page)).toHaveValue(SCRIPT)
   await browseTo(page, 'word', 'basically')
   const pending = stub(page, '**/api/words', () => ({ alternatives: ['nearly'] }))
   await closeHand(page)
@@ -190,12 +199,10 @@ test('finger counts leave options open and thumbs down leaves without keeping, i
   await expect(page.getByText('Browsing words')).toBeVisible()
   pending.release()
   await expect(page.locator('.hm-knob-option')).toHaveCount(0)
-  await send(page, { type: 'thumbsDown' })
-  await expect(page.getByRole('button', { name: 'Start editing' })).toBeVisible()
   await expect(script(page)).toHaveValue(/look basically broken/)
 })
 
-test('thumbs down returns to the script with the last kept change', async ({ page }) => {
+test('a kept change lands in the text box', async ({ page }) => {
   const api = stub(page, '**/api/words', () => ({ alternatives: ['practically', 'pretty much', 'nearly', 'kind of'] }))
   await openHands(page)
   await browseTo(page, 'word', 'basically')
@@ -205,7 +212,6 @@ test('thumbs down returns to the script with the last kept change', async ({ pag
   await previewOption(button(page, 'practically'))
   await closeHand(page)
   await expect(page.locator('.hm-text')).toContainText('look practically broken')
-  await send(page, { type: 'thumbsDown' })
   await expect(script(page)).toHaveValue(/look practically broken/)
 })
 
@@ -298,4 +304,48 @@ test('when one side still fails after its retry, the screen says which is missin
   await expect(page.locator('.hm-label')).toHaveText('Paragraph length Original')
   await turn.nudge(3)
   await expect(page.locator('.hm-label')).toHaveText('Paragraph length Longer, 3 of 3')
+})
+
+test('Not now leaves the camera off with a button to turn it on later', async ({ page }) => {
+  await page.goto('/')
+  await script(page).fill(SCRIPT)
+  await button(page, 'Not now').click()
+  await expect(page.getByText('Edit with your hands')).toHaveCount(0)
+  await expect(page.locator('.hm-label')).toHaveText('Gestiq')
+  await expect(page.getByRole('main').getByRole('button')).toHaveText(['Turn on camera', 'Settings', 'Copy text'])
+  await button(page, 'Turn on camera').click()
+  await expect(page.locator('.hm-label')).toHaveText('Browsing paragraphs')
+  await expect(page.getByRole('main').getByRole('button')).toHaveText(['Settings', 'Copy text'])
+})
+
+test('Copy text copies the whole text as typed and says so', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.goto('/')
+  await script(page).fill(SCRIPT)
+  await button(page, 'Copy text').click()
+  await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(SCRIPT)
+  await expect(button(page, 'Copy text')).toBeVisible({ timeout: 3000 })
+})
+
+test('typing keeps the pointing layer under the letters, and the text survives a reload', async ({ page }) => {
+  await openHands(page)
+  const box = script(page)
+  await box.focus()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.type('\n\nA new closing line, typed by hand.')
+  await expect(page.getByText('97 words')).toBeVisible()
+  const sizes = await page.evaluate(() => {
+    const box = document.querySelector('.hm-edit-input')!.getBoundingClientRect()
+    const mirror = document.querySelector('.hm-edit-mirror')!
+    const last = [...mirror.querySelectorAll('[data-pid]')].at(-1)!.getBoundingClientRect()
+    return { box: box.height, mirror: mirror.getBoundingClientRect().height, lastBottom: last.bottom, boxBottom: box.bottom }
+  })
+  expect(sizes.mirror).toBe(sizes.box)
+  expect(Math.abs(sizes.boxBottom - sizes.lastBottom)).toBeLessThan(2)
+  await browseTo(page, 'paragraph', 'A new closing line')
+  await expect(page.locator('.hm-glow')).toHaveText('A new closing line, typed by hand.')
+  await page.screenshot({ path: 'test-results/shots/editor-typed.png' })
+  await page.reload()
+  await expect(script(page)).toHaveValue(`${SCRIPT}\n\nA new closing line, typed by hand.`)
 })

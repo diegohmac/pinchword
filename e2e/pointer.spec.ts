@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import type { HandFrame } from '../src/camera/gestures.ts'
 import { LEVEL_HOLD_MS } from '../src/hands/level.ts'
 import { NUDGE_STEP } from '../src/hands/knob.ts'
-import { formatClock, paragraphSeconds } from '../src/lib/duration.ts'
+import { wordCount } from '../src/lib/doc.ts'
 import { RELEASE_MS } from '../src/hands/targets.ts'
 import { POINTER_BOX } from '../src/hands/pointer.ts'
 import { makeHand } from '../src/hands/testHands.ts'
@@ -80,12 +80,20 @@ test('finger counts change the glow throughout the script at the same text size'
   await openHands(page, SCRIPT)
   const legend = page.locator('.hm-legend')
   const lit = legend.locator('.now')
-  const paragraphs = page.locator('.hm-text > p')
+  const paragraphs = page.locator('.hm-edit-mirror [data-pid]')
   const fontSize = await paragraphs.first().evaluate(el => getComputedStyle(el).fontSize)
-  const bounds = () => paragraphs.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()))
+  const bounds = () => paragraphs.evaluateAll(nodes => nodes.map(node => {
+    const { left, top, right, bottom } = node.getBoundingClientRect()
+    return [left, top, right, bottom]
+  }))
+  // Inline spans snap their parts to 1/64 px, so a line split into more spans can end a fraction of a pixel later.
+  const sameLayout = (now: number[][]) => {
+    expect(now).toHaveLength(originalBounds.length)
+    now.forEach((box, i) => box.forEach((n, j) => expect(n).toBeCloseTo(originalBounds[i]![j]!, 0)))
+  }
   const originalBounds = await bounds()
 
-  await expect(legend).toHaveText('☝️ Words · ✌️ Sentences · 🖐 Paragraphs · ✊ Close to open · 🤏↕ Drag to scroll · 👎 Back to script')
+  await expect(legend).toHaveText('☝️ Words · ✌️ Sentences · 🖐 Paragraphs · ✊ Close to open · 🤏↕ Drag to scroll')
   await expect(lit).toHaveText('🖐 Paragraphs ·')
   await pointAt(page, paragraph(page, 'Last year'))
   await expect(glow(page)).toHaveText(/^Last year/)
@@ -100,7 +108,7 @@ test('finger counts change the glow throughout the script at the same text size'
   await pointAt(page, sentence(page, 'Even a new battery'))
   await expect(glow(page)).toHaveText('Even a new battery would have been cheaper.')
   await expect(glow(page)).toHaveCSS('font-size', fontSize)
-  expect(await bounds()).toEqual(originalBounds)
+  sameLayout(await bounds())
 
   await holdShape(page, 'one')
   await expect(currentLevel(page)).toHaveText('Words')
@@ -112,7 +120,7 @@ test('finger counts change the glow throughout the script at the same text size'
   await pointAt(page, word(page, 'battery'))
   await expect(glow(page)).toHaveText('battery')
   await expect(glow(page)).toHaveCSS('font-size', fontSize)
-  expect(await bounds()).toEqual(originalBounds)
+  sameLayout(await bounds())
   await page.screenshot({ path: 'test-results/shots/browse-words.png' })
 
   await holdShape(page, 'four')
@@ -473,12 +481,12 @@ test('tracked pinch nudges turn the tone knob and highlight changed words', asyn
   await expect.poll(() => needleAngle(page)).toBeCloseTo(90)
 })
 
-test('the length knob shows read times and a fist from the other hand keeps the turned version', async ({ page }) => {
+test('the length knob shows word counts and a fist from the other hand keeps the turned version', async ({ page }) => {
   await stubLengths(page)
   await openHands(page, SCRIPT)
   await openLengthOptions(page)
   await expect(page.locator('.hm-legend')).toHaveText(KNOB_LEGEND)
-  const clock = (text: string) => formatClock(paragraphSeconds(text))
+  const clock = (text: string) => `${wordCount(text)} words`
   await expect(page.locator('.hm-knob-option')).toHaveText([
     ...SHORTER.slice().reverse().map(clock), `${clock('Last year I added it all up. Four thousand dollars in five years.')} Original`,
     ...LONGER.map(clock),
@@ -641,9 +649,7 @@ test('every word and tone option and the corner Leave work by mouse', async ({ p
   await stubTones(page)
   await openHands(page, SCRIPT)
   const resetScript = async () => {
-    await page.keyboard.press('Escape')
-    await page.getByLabel('Script').fill(SCRIPT)
-    await button(page, 'Start editing').click()
+    await page.getByLabel('Text').fill(SCRIPT)
   }
   await openWordOptions(page)
   await button(page, 'basically').click()

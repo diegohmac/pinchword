@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildPrompt, buildTonePrompt, buildWordsPrompt, parseRequest, parseToneRequest, parseWordsRequest,
-  defaultSettings, generateVariants, validateTones, validateVariants, validateWords, type VariantsRequest,
+  defaultSettings, generateVariants, lastCodexMessage, validateTones, validateVariants, validateWords, type VariantsRequest,
 } from './rewrite'
 
 const req: VariantsRequest = {
@@ -30,9 +30,9 @@ describe('parseRequest', () => {
 })
 
 describe('buildPrompt', () => {
-  it('includes the whole script, the paragraph, and each target', () => {
+  it('includes the whole text, the paragraph, and each target', () => {
     const p = buildPrompt(req)
-    expect(p).toContain('<script>\nHook line.')
+    expect(p).toContain('<text>\nHook line.')
     expect(p).toContain('<paragraph>\nThe paragraph we edit')
     expect(p).toContain('stop 1: about 9 words; stop 2: about 7 words; stop 3: about 5 words')
     expect(p).toContain('three shorter versions')
@@ -133,9 +133,9 @@ describe('parseWordsRequest', () => {
 })
 
 describe('buildWordsPrompt', () => {
-  it('includes the script and marks only the requested word in the sentence', () => {
+  it('includes the text and marks only the requested word in the sentence', () => {
     const prompt = buildWordsPrompt(wordsReq)
-    expect(prompt).toContain(`<script>\n${wordsReq.script}\n</script>`)
+    expect(prompt).toContain(`<text>\n${wordsReq.script}\n</text>`)
     expect(prompt).toContain('<sentence>\nSomehow, some people like ⟦some⟧ change.\n</sentence>')
     expect(prompt).toContain('exactly 6 alternatives')
     expect(prompt).toContain('at most 3 words')
@@ -167,10 +167,10 @@ describe('parseToneRequest', () => {
     expect(parseToneRequest({ script: text, sentence: text })).toEqual({ script: text, sentence: text })
   })
   it.each([
-    [null, 'Missing script or sentence.'],
-    [{ ...toneReq, script: undefined }, 'Missing script or sentence.'],
+    [null, 'Missing text or sentence.'],
+    [{ ...toneReq, script: undefined }, 'Missing text or sentence.'],
     [{ ...toneReq, sentence: '   ' }, 'The sentence is empty.'],
-    [{ ...toneReq, script: 'x'.repeat(20_001) }, 'The script is too long for this demo.'],
+    [{ ...toneReq, script: 'x'.repeat(20_001) }, 'The text is too long for this demo.'],
     [{ ...toneReq, sentence: 'x'.repeat(20_001) }, 'The sentence is too long for this demo.'],
   ])('rejects %#', (body, error) => {
     expect(() => parseToneRequest(body)).toThrow(error)
@@ -179,9 +179,9 @@ describe('parseToneRequest', () => {
 })
 
 describe('buildTonePrompt', () => {
-  it('includes the script and sentence and describes the four steps', () => {
+  it('includes the text and sentence and describes the four steps', () => {
     const prompt = buildTonePrompt(toneReq)
-    expect(prompt).toContain(`<script>\n${toneReq.script}\n</script>`)
+    expect(prompt).toContain(`<text>\n${toneReq.script}\n</text>`)
     expect(prompt).toContain(`<sentence>\n${toneReq.sentence}\n</sentence>`)
     expect(prompt).toContain('Step -2 is colder.')
     expect(prompt).toContain('Step -1 is cold.')
@@ -230,5 +230,21 @@ describe('defaultSettings', () => {
     expect(defaultSettings({ REWRITE_CLI: 'codex', REWRITE_MODEL: 'gpt-6-luna' }).model).toBe('gpt-6-luna')
     expect(defaultSettings({ REWRITE_MODEL: '--dangerous' }).model).toBe('claude-haiku-5-5')
     expect(defaultSettings({ REWRITE_CLI: 'rm -rf' }).cli).toBe('claude')
+  })
+})
+
+describe('Codex replies', () => {
+  it('takes the last agent message from the JSON events', () => {
+    const out = [
+      '{"type":"thread.started","thread_id":"t"}',
+      'not json',
+      '{"type":"item.completed","item":{"id":"item_0","type":"reasoning","text":"thinking"}}',
+      '{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"{\\"a\\":1}"}}',
+      '{"type":"turn.completed","usage":{}}',
+    ].join('\n')
+    expect(lastCodexMessage(out)).toBe('{"a":1}')
+  })
+  it('fails without an agent message', () => {
+    expect(() => lastCodexMessage('{"type":"turn.completed"}\n')).toThrow(/no message from Codex/)
   })
 })

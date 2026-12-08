@@ -9,9 +9,7 @@ import { PREVIEW_DWELL_MS, SWITCH_DWELL_MS } from '../src/hands/targets.ts'
 
 export async function openHands(page: Page, script: string) {
   await page.goto('/')
-  await page.getByLabel('Script').fill(script)
-  await page.getByLabel('Goal').fill('45')
-  await page.getByRole('button', { name: 'Start editing' }).click()
+  await page.getByLabel('Text').fill(script)
   await expect(page.getByText('Edit with your hands')).toBeVisible()
   await page.getByRole('button', { name: 'Turn on camera' }).click()
   await expect(page.locator('.hm-label')).toHaveText('Browsing paragraphs')

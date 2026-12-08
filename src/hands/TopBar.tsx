@@ -1,4 +1,4 @@
-import { formatClock } from '../lib/duration.ts'
+import { useEffect, useState } from 'react'
 import { TONE_LABELS, type Focus, type Kind } from './focusModel.ts'
 
 const UNIT_PLURAL: Record<Kind, string> = { word: 'words', sentence: 'sentences', paragraph: 'paragraphs' }
@@ -6,19 +6,30 @@ const UNIT_PLURAL: Record<Kind, string> = { word: 'words', sentence: 'sentences'
 type TopBarProps = {
   focus: Focus | null
   browseKind: Kind
-  total: number
-  goalSeconds: number
+  /** Whether the camera is following the hands, so browsing is on. */
+  browsing: boolean
+  words: number
+  text: string
+  /** Shown after the camera card was put off with Not now. */
+  onTurnOnCamera: (() => void) | null
   onOpenSettings: () => void
-  onExit: () => void
 }
 
-export function BackToScript({ onExit }: { onExit: () => void }) {
-  return <button className="hm-exit" onClick={onExit} aria-keyshortcuts="Escape">Back to script <kbd>Esc</kbd></button>
+/** Copies the whole text, then says how that went for two seconds. */
+function CopyText({ text }: { text: string }) {
+  const [said, setSaid] = useState<string | null>(null)
+  useEffect(() => {
+    if (!said) return
+    const t = window.setTimeout(() => setSaid(null), 2000)
+    return () => window.clearTimeout(t)
+  }, [said])
+  const copy = () => navigator.clipboard.writeText(text).then(() => setSaid('Copied'), () => setSaid('Couldn’t copy'))
+  return <button className="hm-exit" onClick={() => void copy()} aria-live="polite">{said ?? 'Copy text'}</button>
 }
 
-export function TopBar({ focus, browseKind, total, goalSeconds, onOpenSettings, onExit }: TopBarProps) {
+export function TopBar({ focus, browseKind, browsing, words, text, onTurnOnCamera, onOpenSettings }: TopBarProps) {
   const label = (() => {
-    if (!focus) return <b>Browsing {UNIT_PLURAL[browseKind]}</b>
+    if (!focus) return <b>{browsing ? `Browsing ${UNIT_PLURAL[browseKind]}` : 'Gestiq'}</b>
     const original = focus.source.slice(focus.unit.range.start, focus.unit.range.end)
     if (focus.unit.kind === 'word')
       return (
@@ -44,13 +55,16 @@ export function TopBar({ focus, browseKind, total, goalSeconds, onOpenSettings, 
     <div className="hm-top">
       <div className="hm-label">{label}</div>
       <div className="hm-right">
-        <span>
-          {formatClock(total)} read aloud, goal {formatClock(goalSeconds)}
-        </span>
+        <span>{words === 1 ? '1 word' : `${words} words`}</span>
+        {onTurnOnCamera && (
+          <button className="hm-exit" onClick={onTurnOnCamera}>
+            Turn on camera
+          </button>
+        )}
         <button className="hm-exit" onClick={onOpenSettings}>
           Settings
         </button>
-        <BackToScript onExit={onExit} />
+        <CopyText text={text} />
       </div>
     </div>
   )

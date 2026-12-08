@@ -1,5 +1,5 @@
 import { useLayoutEffect, type ComponentProps, type RefObject } from 'react'
-import { formatClock, paragraphSeconds } from '../lib/duration.ts'
+import { wordCount } from '../lib/doc.ts'
 import { isOriginal, optionOrder, replacementFor, TONE_LABELS, type Focus } from './focusModel.ts'
 import { Knob, type KnobHandle } from './Knob.tsx'
 import { optionAngles } from './knob.ts'
@@ -53,19 +53,18 @@ type FocusOptionsProps = Omit<ComponentProps<typeof LengthTargets>, 'keep'> & {
   keep: (selection?: number) => void
   knobRef: RefObject<KnobHandle | null>
   grabbed: boolean
-  wpm: number
 }
 
-function optionLabel(f: Focus, selection: number, wpm: number): string {
+function optionLabel(f: Focus, selection: number): string {
   const original = isOriginal(f, selection)
   if (f.unit.kind === 'word') return original ? f.source.slice(f.unit.range.start, f.unit.range.end) : f.alts[selection]!
   if (f.unit.kind === 'sentence') return TONE_LABELS[selection]!
-  const time = formatClock(paragraphSeconds(replacementFor(f, selection) ?? f.source, wpm))
-  return original ? `${time} Original` : time
+  const words = `${wordCount(replacementFor(f, selection) ?? f.source)} words`
+  return original ? `${words} Original` : words
 }
 
 export function FocusOptions(props: FocusOptionsProps) {
-  const { focus, targets, keep, retry, leave, knobRef, grabbed, wpm } = props
+  const { focus, targets, keep, retry, leave, knobRef, grabbed } = props
   if (focus.status === 'loading') return null
 
   const length = focus.unit.kind === 'paragraph'
@@ -89,7 +88,7 @@ export function FocusOptions(props: FocusOptionsProps) {
       {!failed && (
         <Knob ref={knobRef} targets={targets} keep={keep} grabbed={grabbed} selected={focus.sel}
           original={order[originalIndex]!} word={focus.unit.kind === 'word'}
-          options={order.map((selection, index) => ({ selection, angle: angles[index]!, label: optionLabel(focus, selection, wpm) }))} />
+          options={order.map((selection, index) => ({ selection, angle: angles[index]!, label: optionLabel(focus, selection) }))} />
       )}
       {length && <LengthTargets focus={focus} targets={targets} keep={() => keep()} retry={retry} leave={leave} />}
     </>

@@ -9,7 +9,6 @@ const browseItems = [
   { icons: ['🖐'], text: 'Paragraphs', level: 'paragraph' },
   { icons: ['✊'], text: 'Close to open' },
   { icons: ['🤏↕'], text: 'Drag to scroll' },
-  { icons: ['👎'], text: 'Back to script' },
 ]
 
 function legendItems(items: Item[]) {

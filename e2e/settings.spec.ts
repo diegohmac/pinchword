@@ -14,7 +14,7 @@ test('settings pick the CLI, model, reasoning and speed, and every request carri
   })
   await openHands(page, 'One two three four five six seven eight nine ten.\n\nEleven twelve.')
 
-  const hands = page.getByRole('dialog', { name: 'Write with hands' })
+  const hands = page.getByRole('main')
   await hands.getByRole('button', { name: 'Settings' }).click()
   const panel = page.getByRole('dialog', { name: 'Model settings' })
   await expect(panel.getByRole('radio', { name: 'Claude CLI' })).toHaveAttribute('aria-checked', 'true')
@@ -33,7 +33,7 @@ test('settings pick the CLI, model, reasoning and speed, and every request carri
   await panel.getByRole('radio', { name: 'High', exact: true }).click()
   await panel.getByRole('radio', { name: 'Fast' }).click()
   await page.screenshot({ path: 'test-results/shots/settings-codex.png' })
-  // Escape closes the panel without leaving the camera mode.
+  // Escape closes the panel and nothing else.
   await page.keyboard.press('Escape')
   await expect(panel).toHaveCount(0)
   await expect(page.getByText('Browsing paragraphs')).toBeVisible()

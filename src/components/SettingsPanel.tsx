@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { DATA_NOTE } from '../lib/dataNote.ts'
 import { adjustSettings, EFFORTS, MODELS, type EngineSettings } from '../lib/engines.ts'
 
 type Props = {
@@ -85,6 +86,7 @@ export function SettingsPanel({ settings, claudeFast, onChange, onClose }: Props
         )}
         <p className="hint">{SPEED_HINT[settings.cli]}</p>
       </div>
+      <p className="hint">{DATA_NOTE[settings.cli]}</p>
       <div className="foot">
         <p className="hint">Saved in this browser. Used from the next request.</p>
         <button className="btn primary" onClick={onClose}>
