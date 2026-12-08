@@ -56,11 +56,13 @@ export function adjustSettings(s: EngineSettings, patch: Partial<EngineSettings>
   return { cli, model: model.id, effort: patch.effort ?? s.effort, fast }
 }
 
-const KEY = 'gesture-writing:settings:v1'
+const KEY = 'gestiq:settings:v1'
+/** Where settings were kept before the app was named Gestiq, read once so they aren't lost. */
+const OLD_KEY = 'gesture-writing:settings:v1'
 
 export function loadSettings(): EngineSettings | null {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY)
     return raw ? checkSettings(JSON.parse(raw)) : null
   } catch {
     return null

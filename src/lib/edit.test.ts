@@ -36,4 +36,12 @@ describe('doc', () => {
     mem.set(key, '{bad')
     expect(loadDraft(storage)).toBeNull()
   })
+  it('loads a draft saved before the rename to Gestiq', () => {
+    const mem = new Map([['gesture-writing:draft:v1', JSON.stringify({ text: 'Old.' })]])
+    const storage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) }
+    expect(loadDraft(storage)).toEqual({ text: 'Old.' })
+    saveDraft({ text: 'New.' }, storage)
+    expect(mem.get('gestiq:draft:v1')).toBe(JSON.stringify({ text: 'New.' }))
+    expect(loadDraft(storage)).toEqual({ text: 'New.' })
+  })
 })

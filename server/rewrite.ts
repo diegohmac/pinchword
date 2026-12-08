@@ -333,7 +333,7 @@ export function lastCodexMessage(stdout: string): string {
 }
 
 async function runModel(prompt: string, schema: object, opts: RunOptions): Promise<unknown> {
-  const dir = mkdtempSync(join(tmpdir(), 'gesture-writing-'))
+  const dir = mkdtempSync(join(tmpdir(), 'gestiq-'))
   try {
     const { cli, model, effort, fast } = opts.settings
     if (cli === 'claude') {
@@ -404,7 +404,7 @@ let fastProbe: Promise<boolean> | null = null
  */
 export function claudeFastAvailable(): Promise<boolean> {
   fastProbe ??= (async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'gesture-writing-'))
+    const dir = mkdtempSync(join(tmpdir(), 'gestiq-'))
     try {
       const args = [
         '-p', '--model', 'claude-opus-5-5', '--effort', 'low', '--tools', '', '--strict-mcp-config',
