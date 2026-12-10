@@ -1,9 +1,9 @@
 import type { Hand, Landmark } from '../camera/gestures'
-import type { Shape } from './shapes'
+import { CAMERA_ASPECT } from '../camera/size'
 
 type Offset = readonly [number, number]
 type MakeHandOptions = {
-  shape?: Shape | 'one' | 'two' | 'three' | 'flat' | 'pinch'
+  shape?: 'fist' | 'thumbsDown' | 'none' | 'one' | 'two' | 'three' | 'flat' | 'grab' | 'pinch'
   indexTip?: Offset
   pinchRatio?: number
   cx?: number
@@ -32,10 +32,10 @@ export function makeHand({
   const cos = Math.cos(rotation)
   const sin = Math.sin(rotation)
   const mirror = handedness === 'Left' ? 1 : -1
-  const at = (x: number, y: number): Landmark => ({
+  const at = (x: number, y: number, z = 0): Landmark => ({
     x: cx + (x * mirror * cos - y * sin) * scale,
     y: cy + (x * mirror * sin + y * cos) * scale,
-    z: 0,
+    z: z * scale,
   })
 
   const landmarks = Array.from({ length: 21 }, () => at(0, 0))
@@ -48,7 +48,14 @@ export function makeHand({
     landmarks[mcp] = at(x, -1)
     landmarks[mcp + 1] = at(x, -1.6)
     landmarks[mcp + 2] = at(x, extended ? -2.05 : -1.43)
-    landmarks[mcp + 3] = at(x, extended ? -2.55 : -1.1)
+    // Two raised fingers spread apart, as in a V.
+    landmarks[mcp + 3] = at(shape === 'two' && mcp === 9 ? x + 0.2 : x, extended ? -2.55 : -1.1)
+  }
+  // Semi closed, with the fingertips coming toward the camera.
+  if (shape === 'grab') for (const [mcp, x] of fingers) {
+    landmarks[mcp + 1] = at(x, -1.5, -0.2)
+    landmarks[mcp + 2] = at(x, -1.7, -0.45)
+    landmarks[mcp + 3] = at(x, -1.75, -0.65)
   }
   if (shape === 'pinch') {
     landmarks[6] = at(-0.47, -1.62)
@@ -62,7 +69,20 @@ export function makeHand({
   if (pinchRatio !== undefined) {
     const tip = landmarks[8]!
     const gap = pinchRatio * scale * mirror
-    landmarks[4] = { x: tip.x + gap * cos, y: tip.y + gap * sin, z: tip.z }
+    landmarks[4] = { x: tip.x - gap * cos, y: tip.y - gap * sin, z: tip.z }
   }
   return { landmarks, handedness, score: 1 }
+}
+
+/** The hand turned clockwise around its wrist by true degrees. `rotation` above ignores that the image is wider than tall. */
+export function turned(hand: Hand, degrees: number): Hand {
+  const [cos, sin] = [Math.cos(degrees * Math.PI / 180), Math.sin(degrees * Math.PI / 180)]
+  const wrist = hand.landmarks[0]!
+  return {
+    ...hand,
+    landmarks: hand.landmarks.map(({ x, y, z }) => {
+      const [dx, dy] = [(x - wrist.x) * CAMERA_ASPECT, y - wrist.y]
+      return { x: wrist.x + (dx * cos - dy * sin) / CAMERA_ASPECT, y: wrist.y + dx * sin + dy * cos, z }
+    }),
+  }
 }

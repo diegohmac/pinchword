@@ -4,7 +4,6 @@ export const SNAP_MAX = 0.04
 export const SWITCH_MARGIN = 0.02
 export const SWITCH_DWELL_MS = 40
 export const RELEASE_MS = 150
-export const PREVIEW_DWELL_MS = 150
 
 export type Rect = { left: number; top: number; right: number; bottom: number }
 export type PointTarget = { id: string; rects: readonly Rect[] }
@@ -84,17 +83,4 @@ export function pickTarget(
   return t - since >= SWITCH_DWELL_MS
     ? { ...EMPTY_TARGET_PICK, id: best.id }
     : { ...keep, challenger: { id: best.id, since } }
-}
-
-type PreviewDwell = { since: number | null; previewed: boolean }
-export const EMPTY_PREVIEW_DWELL: PreviewDwell = { since: null, previewed: false }
-
-/** Switching targets counts the time spent pointing at the option during switch hysteresis. */
-export function previewDwell(previous: TargetPick, next: TargetPick, dwell: PreviewDwell, t: number): PreviewDwell {
-  if (next.id === null) return EMPTY_PREVIEW_DWELL
-  const changed = previous.id !== next.id
-  if (!changed && dwell.previewed) return dwell
-  if (next.outOfReachSince !== null || next.challenger !== null) return EMPTY_PREVIEW_DWELL
-  const since = (changed ? previous.challenger?.since : dwell.since) ?? t
-  return { since, previewed: t - since >= PREVIEW_DWELL_MS }
 }

@@ -1,11 +1,10 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
-import { LENGTH_KEEP_LOOKBACK_MS } from '../src/hands/focus.ts'
-import { POINTER_LOSS_MS, toScreen } from '../src/hands/pointer.ts'
+import { knuckles, POINTER_LOSS_MS, toScreen } from '../src/hands/pointer.ts'
 import { makeHand } from '../src/hands/testHands.ts'
-import { holdShape, openHands as openBrowse, closeHand, pointAt, previewOption, sendFrames, sendHand as send, sendPoint, grabKnob, KNOB_LEGEND } from './browseFixture.ts'
+import { holdShape, openHands as openBrowse, pinch, pointAt, sendFrames, sendPoint, turnOptions, thumbsDown, OPTIONS_LEGEND } from './browseFixture.ts'
 
-// The fake camera never shows a hand, so these tests feed gesture events through the dev only
-// window.__handsEvent hook, and the model replies are stubbed.
+// The fake camera never shows a hand. Tests feed gestures and landmarks through the dev hooks
+// and stub model replies.
 
 const SCRIPT = [
   'I used to replace my phone every single year, and honestly I thought that was completely normal. Everyone I knew was doing it, the ads made the old one look basically broken, and I really liked having the newest thing in my pocket.',
@@ -74,7 +73,7 @@ test('the page opens on an empty editor, and turning on the camera moves the poi
     const { left, top, width, height } = el.getBoundingClientRect()
     return { x: left + width / 2, y: top + height / 2 }
   })
-  const mapped = toScreen(first.landmarks[8]!)
+  const mapped = toScreen(knuckles(first)!)
   const before = await center()
   expect(before.x).toBeCloseTo(mapped.x * 1100, 2)
   expect(before.y).toBeCloseTo(mapped.y * 900, 2)
@@ -86,37 +85,48 @@ test('the page opens on an empty editor, and turning on the camera moves the poi
   await expect(pointer).toBeHidden()
 })
 
-test('close on a word, point to preview an alternative and close to keep', async ({ page }) => {
+test('pinch on a word, turn through its alternatives and pinch to keep', async ({ page }) => {
   const api = stub(page, '**/api/words', () => ({ alternatives: ['practically', 'pretty much', 'nearly', 'kind of', 'all but', 'totally'] }))
   await openHands(page)
   await browseTo(page, 'word', 'basically')
-  await closeHand(page)
-  await expect(page.getByText('Finding other words. This takes about 10 seconds.')).toBeVisible()
+  await pinch(page)
+  await expect(page.locator('.hm-card')).toHaveText('Finding other words. This takes about 10 seconds.')
   await page.screenshot({ path: 'test-results/shots/hands-2-loading.png' })
-  expect(api.bodies[0]).toMatchObject({ word: 'basically', occurrence: 0 })
+  await expect.poll(() => api.bodies[0]).toMatchObject({ word: 'basically', occurrence: 0 })
   expect(String(api.bodies[0]!.sentence)).toMatch(/^Everyone I knew/)
-  await expect(page.getByText('Esc to leave')).toBeVisible()
+  await expect(page.locator('.hm-legend')).toHaveText('👎 Thumbs down to leave')
   await sendPoint(page, { x: 300, y: 500 })
-  await expect(page.locator('.hm-pointer')).toBeHidden()
+  await expect(page.locator('.hm-pointer')).toBeVisible()
   api.release()
   await expect(page.locator('.hm-mark')).toHaveText('basically')
-  // The original is centered among six alternatives.
-  await expect(page.locator('.hm-knob-option')).toHaveCount(7)
+  const strip = page.locator('.hm-strip')
+  await expect(strip.locator('.hm-option')).toHaveText([
+    'practically', 'pretty much', 'nearly', 'kind of', 'all but', 'totally', 'basically',
+  ])
+  await expect(strip.locator('.orig')).toHaveText('basically')
+  const stripBox = (await strip.boundingBox())!
+  const wordBox = (await page.locator('.hm-mark').boundingBox())!
+  expect(stripBox.y).toBeGreaterThan(wordBox.y + wordBox.height)
+  await expect(page.locator('.hm-dim').filter({ hasText: 'Everyone I knew' })).toBeVisible()
   await expect(button(page, 'basically')).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.locator('.hm-legend')).toHaveText(KNOB_LEGEND)
-  await previewOption(button(page, 'practically'))
-  await expect(page.locator('.hm-knob-option[aria-pressed="true"]')).toHaveText('practically')
-  await previewOption(button(page, 'totally'))
-  await expect(page.locator('.hm-knob-option[aria-pressed="true"]')).toHaveText('totally')
-  await previewOption(button(page, 'practically'))
+  await expect(page.locator('.hm-legend')).toHaveText(OPTIONS_LEGEND)
+  const selected = strip.locator('.hm-option[aria-pressed="true"]')
+  await turnOptions(page, 'right')
+  await expect(selected).toHaveText('basically')
+  for (const name of ['totally', 'all but', 'kind of', 'nearly', 'pretty much', 'practically']) {
+    await turnOptions(page, 'left')
+    await expect(selected).toHaveText(name)
+  }
+  await turnOptions(page, 'left')
+  await expect(selected).toHaveText('practically')
   await expect(page.locator('.hm-mark')).toHaveText('practically')
   await page.screenshot({ path: 'test-results/shots/hands-3-word.png' })
-  await closeHand(page)
+  await pinch(page)
   await expect(page.getByText('Browsing words')).toBeVisible()
   await expect(script(page)).toHaveValue(/look practically broken/)
 })
 
-test('close on a sentence, point at a tone and close to keep', async ({ page }) => {
+test('pinch on a sentence, turn to a warmer tone and pinch to keep', async ({ page }) => {
   const api = stub(page, '**/api/tone', () => ({
     tones: [
       { step: -2, text: 'Everyone did it, and the ads framed old phones as broken.' },
@@ -127,21 +137,24 @@ test('close on a sentence, point at a tone and close to keep', async ({ page }) 
   }))
   await openHands(page)
   await browseTo(page, 'sentence', 'basically')
-  await closeHand(page)
+  await pinch(page)
   await expect(page.getByText('Writing warmer and colder versions. This takes about 10 seconds.')).toBeVisible()
   api.release()
-  await expect(page.locator('.hm-legend')).toHaveText(KNOB_LEGEND)
+  await expect(page.locator('.hm-legend')).toHaveText(OPTIONS_LEGEND)
   await expect(page.locator('.hm-label')).toHaveText('Sentence tone Original')
-  await previewOption(button(page, 'Warm'))
+  await turnOptions(page, 'right')
   await expect(page.locator('.hm-label')).toHaveText('Sentence tone Warm')
-  await expect(page.locator('.hm-knob-option[aria-pressed="true"]')).toHaveText('Warm')
-  await page.waitForTimeout(500) // let the scramble settle for the screenshot
+  await expect(page.locator('.hm-strip .hm-option[aria-pressed="true"]')).toHaveText('Warm')
+  await expect(page.locator('.hm-read')).toHaveText(SCRIPT.replace(
+    /Everyone I knew was doing it, the ads made the old one look basically broken, and I really liked having the newest thing in my pocket\./,
+    'Honestly, everyone I knew did it, and those ads made my old phone feel broken.',
+  ))
   await page.screenshot({ path: 'test-results/shots/hands-4-tone.png' })
-  await closeHand(page)
+  await pinch(page)
   await expect(script(page)).toHaveValue(/Honestly, everyone I knew did it, and those ads made my old phone feel broken\./)
 })
 
-test('close on a paragraph, grab and turn, then keep the shorter version', async ({ page }) => {
+test('pinch on a paragraph, turn to a shorter version and pinch to keep', async ({ page }) => {
   const api = stub(page, '**/api/variants', (body) => ({
     variants: (body.direction === 'shorter'
       ? ['Last year I added it all up: almost four thousand dollars over five years. A trip to Japan.', 'Last year I added it up: four thousand dollars in five years.', 'Four thousand dollars in five years.']
@@ -150,108 +163,75 @@ test('close on a paragraph, grab and turn, then keep the shorter version', async
   }))
   await openHands(page)
   await browseTo(page, 'paragraph', 'Japan')
-  await closeHand(page)
+  await pinch(page)
   await expect(page.getByText('Writing shorter and longer versions. This takes about 10 seconds.')).toBeVisible()
   api.release()
-  await expect(page.locator('.hm-legend')).toHaveText(KNOB_LEGEND)
+  await expect(page.locator('.hm-legend')).toHaveText(OPTIONS_LEGEND)
   expect(api.bodies.map((b) => b.direction).sort()).toEqual(['longer', 'shorter'])
-  const turn = await grabKnob(page)
-  await turn.nudge(-1)
+  const shorter = button(page, 'Shorter 18 words')
+  await turnOptions(page, 'left')
+  await expect(shorter).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.hm-label')).toHaveText('Paragraph length Shorter, 1 of 3')
-  await turn.release()
-  await page.waitForTimeout(LENGTH_KEEP_LOOKBACK_MS)
-  await closeHand(page)
+  await pinch(page)
   await expect(script(page)).toHaveValue(/\n\nLast year I added it all up: almost four thousand dollars over five years\. A trip to Japan\.\n\n/)
 })
 
-test('finger counts leave options open and thumbs down leaves without keeping, including during loading', async ({ page }) => {
+test('finger counts leave options open and Esc discards a preview', async ({ page }) => {
   const api = stub(page, '**/api/words', () => ({ alternatives: ['practically', 'pretty much', 'nearly', 'kind of'] }))
   await openHands(page)
   await browseTo(page, 'word', 'basically')
-  await closeHand(page)
+  await pinch(page)
   api.release()
-  await expect(page.locator('.hm-knob-option')).toHaveCount(5)
-  await previewOption(button(page, 'practically'))
-  await expect(page.getByText('Leave without keeping')).toBeVisible()
-  await holdShape(page, 'four', button(page, 'practically'))
-  await expect(page.locator('.hm-knob-option')).toHaveCount(5)
-  await expect(page.locator('.hm-knob-option[aria-pressed="true"]')).toHaveText('practically')
-  await send(page, { type: 'thumbsDown' })
-  await expect(page.getByText('Browsing words')).toBeVisible()
-  await expect(page.locator('.hm-knob-option')).toHaveCount(0)
-  await expect(page.locator('.hm-glow')).toHaveCount(0)
-  // In the text, Esc and thumbs down do nothing.
+  await expect(page.locator('.hm-strip .hm-option')).toHaveCount(5)
+  const alternative = button(page, 'kind of')
+  await turnOptions(page, 'left')
+  await holdShape(page, 'four', alternative)
+  await expect(alternative).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.press('Escape')
-  await send(page, { type: 'thumbsDown' })
-  await expect(page.getByText('Browsing words')).toBeVisible()
-  await expect(script(page)).toHaveValue(/look basically broken/)
+  await expect(page.locator('.hm-label')).toHaveText('Browsing words')
+  await expect(page.locator('.hm-strip')).toHaveCount(0)
+  await expect(page.locator('.hm-glow')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.hm-label')).toHaveText('Browsing words')
+  await expect(script(page)).toHaveValue(SCRIPT)
+})
 
+test('a pinch while loading does nothing, a thumbs down leaves, and the pending reply cannot reopen options', async ({ page }) => {
+  await openHands(page)
   await page.reload()
   // The camera was turned on before, so it starts straight away, on the saved text.
   await expect(page.getByText('Edit with your hands')).toHaveCount(0)
-  await expect(page.getByText('Browsing paragraphs')).toBeVisible()
+  await expect(page.locator('.hm-label')).toHaveText('Browsing paragraphs')
   await expect(script(page)).toHaveValue(SCRIPT)
   await browseTo(page, 'word', 'basically')
   const pending = stub(page, '**/api/words', () => ({ alternatives: ['nearly'] }))
-  await closeHand(page)
-  await expect(page.getByText('Finding other words. This takes about 10 seconds.')).toBeVisible()
-  await send(page, { type: 'thumbsDown' })
-  await expect(page.getByText('Browsing words')).toBeVisible()
+  await pinch(page)
+  await expect(page.locator('.hm-card')).toHaveText('Finding other words. This takes about 10 seconds.')
+  await expect.poll(() => pending.bodies).toHaveLength(1)
+
+  const cancelled = page.waitForEvent('requestfailed', request => new URL(request.url()).pathname === '/api/words')
+  await pinch(page)
+  await expect(page.locator('.hm-card')).toBeVisible()
+  await thumbsDown(page)
+  await expect(page.locator('.hm-label')).toHaveText('Browsing words')
+  await cancelled
   pending.release()
-  await expect(page.locator('.hm-knob-option')).toHaveCount(0)
-  await expect(script(page)).toHaveValue(/look basically broken/)
+  await expect(page.locator('.hm-card')).toHaveCount(0)
+  await expect(page.locator('.hm-strip')).toHaveCount(0)
+  await expect(script(page)).toHaveValue(SCRIPT)
 })
 
 test('a kept change lands in the text box', async ({ page }) => {
   const api = stub(page, '**/api/words', () => ({ alternatives: ['practically', 'pretty much', 'nearly', 'kind of'] }))
   await openHands(page)
   await browseTo(page, 'word', 'basically')
-  await closeHand(page)
+  await pinch(page)
   api.release()
-  await expect(page.locator('.hm-knob-option')).toHaveCount(5)
-  await previewOption(button(page, 'practically'))
-  await closeHand(page)
+  await expect(page.locator('.hm-option')).toHaveCount(5)
+  await turnOptions(page, 'left', 4)
+  await pinch(page)
   await expect(page.locator('.hm-text')).toContainText('look practically broken')
   await expect(script(page)).toHaveValue(/look practically broken/)
-})
-
-test('the word knob labels stay on screen for a word at the edge', async ({ page }) => {
-  const api = stub(page, '**/api/words', () => ({
-    alternatives: ['Back', 'A little later on', 'Afterwards, one evening', 'Eventually, after a while', 'Then one day', 'So then, last spring'],
-  }))
-  await page.setViewportSize({ width: 1000, height: 640 })
-  await openHands(page)
-  await browseTo(page, 'word', 'Then')
-  await closeHand(page)
-  api.release()
-  await expect(page.locator('.hm-knob-option')).toHaveCount(7)
-  const chips = page.locator('.hm-knob-option')
-  const before = await chips.evaluateAll(nodes => nodes.map(node => (node as HTMLButtonElement).style.cssText))
-  await previewOption(button(page, 'A little later on'))
-  await expect(page.locator('.hm-knob-option[aria-pressed="true"]')).toHaveText('A little later on')
-  expect(await chips.evaluateAll(nodes => nodes.map(node => (node as HTMLButtonElement).style.cssText))).toEqual(before)
-  await page.screenshot({ path: 'test-results/shots/hands-6-knob-edge.png' })
-  const out = await page.evaluate(() => {
-    const top = document.querySelector('.hm-top')!.getBoundingClientRect().bottom
-    const bottom = document.querySelector('.hm-legend')!.getBoundingClientRect().top
-    return [...document.querySelectorAll('.hm-knob-option')]
-      .map((e) => ({ t: e.textContent, r: e.getBoundingClientRect() }))
-      .filter(({ r }) => r.left < 0 || r.right > innerWidth || r.top < top || r.bottom > bottom)
-      .map(({ t }) => t)
-  })
-  expect(out).toEqual([])
-  const touching = await page.evaluate(() => {
-    const rs = [...document.querySelectorAll('.hm-knob-option')].map((e) => ({ t: e.textContent, r: e.getBoundingClientRect() }))
-    const hits: string[] = []
-    for (let i = 0; i < rs.length; i++)
-      for (let j = i + 1; j < rs.length; j++) {
-        const a = rs[i]!.r
-        const b = rs[j]!.r
-        if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) hits.push(`${rs[i]!.t} / ${rs[j]!.t}`)
-      }
-    return hits
-  })
-  expect(touching).toEqual([])
 })
 
 test('on the dev server, R records what the tracker sees and saves it as a file', async ({ page }) => {
@@ -281,9 +261,11 @@ test('a side whose versions fail once is asked again, so both shorter and longer
   })
   await openHands(page)
   await browseTo(page, 'paragraph', 'Japan')
-  await closeHand(page)
-  await expect(page.locator('.hm-knob-option')).toHaveCount(7)
-  await (await grabKnob(page)).nudge(-3)
+  await pinch(page)
+  const strip = page.locator('.hm-strip')
+  await expect(strip.getByRole('button', { name: /^Shorter/ })).toHaveCount(3)
+  await expect(strip.getByRole('button', { name: /^Longer/ })).toHaveCount(3)
+  await turnOptions(page, 'left', 3)
   await expect(page.locator('.hm-label')).toHaveText('Paragraph length Shorter, 3 of 3')
   expect(shorterCalls).toBe(2)
 })
@@ -296,13 +278,15 @@ test('when one side still fails after its retry, the screen says which is missin
   })
   await openHands(page)
   await browseTo(page, 'paragraph', 'Japan')
-  await closeHand(page)
+  await pinch(page)
   await expect(page.getByText('Couldn’t get shorter versions. Leave and open it again to retry.')).toBeVisible()
-  await expect(page.locator('.hm-knob-option')).toHaveCount(4)
-  const turn = await grabKnob(page)
-  await turn.nudge(-1)
-  await expect(page.locator('.hm-label')).toHaveText('Paragraph length Original')
-  await turn.nudge(3)
+  const strip = page.locator('.hm-strip')
+  await expect(strip.getByRole('button', { name: /^Shorter/ })).toHaveCount(0)
+  await expect(strip.getByRole('button', { name: /^Longer/ })).toHaveCount(3)
+  await expect(strip.getByRole('button', { name: /^Original/ })).toHaveAttribute('aria-pressed', 'true')
+  await turnOptions(page, 'left')
+  await expect(strip.getByRole('button', { name: /^Original/ })).toHaveAttribute('aria-pressed', 'true')
+  await turnOptions(page, 'right', 3)
   await expect(page.locator('.hm-label')).toHaveText('Paragraph length Longer, 3 of 3')
 })
 

@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { HandFrame } from '../camera/gestures.ts'
 import { startTracker, type TrackerStatus } from '../camera/handTracker.ts'
 import { logDevHandsFrame, useDevTracking, type DevPointEvent } from './devHooks.ts'
-import type { Focus } from './focusModel.ts'
 import { drawOverlay } from './overlay.ts'
 import { HandPointer, type HandPoint } from './pointer.ts'
 import { HandsRecognizer, type HandsEvent } from './recognizer.ts'
@@ -10,11 +9,10 @@ import { HandsRecognizer, type HandsEvent } from './recognizer.ts'
 type CameraInputs = {
   enabled: boolean
   onHand: (event: HandsEvent) => void
-  onPoint: (point: HandPoint | null, filled: boolean, twoHands: boolean) => void
-  focusRef: RefObject<Focus | null>
+  onPoint: (point: HandPoint | null, filled: boolean) => void
 }
 
-export function useHandsCamera({ enabled, onHand, onPoint, focusRef }: CameraInputs) {
+export function useHandsCamera({ enabled, onHand, onPoint }: CameraInputs) {
   const [cam, setCam] = useState<TrackerStatus>('starting')
   const [noHands, setNoHands] = useState(false)
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -30,26 +28,21 @@ export function useHandsCamera({ enabled, onHand, onPoint, focusRef }: CameraInp
 
   const recognize = useCallback((frame: HandFrame, drivePointer: boolean) => {
     const points = drivePointer ? pointer.current.update(frame) : []
-    const focus = focusRef.current
-    const twoHands = frame.hands.length >= 2
-    // Apply drag events before the pointer so the first drag frame cannot change the pick.
+    // Gestures go before the pointer, so a click acts on the pick held while the fingers closed.
     const gestures = recognizer.current
-    const wasPinching = gestures.pointingPinchActive
     for (const event of gestures.update(frame, drivePointer ? pointer.current.pointingHand : undefined)) {
-      if (event.type === 'fist' && focus?.requestId !== focusRef.current?.requestId) continue
       handleHand.current(event)
     }
     for (const event of points) {
-      if (event.type === 'lost') handlePoint.current(null, false, twoHands)
+      if (event.type === 'lost') handlePoint.current(null, false)
       else {
-        const closed = event.closed && !gestures.pointingPinchActive
         handlePoint.current({
           ...event, x: event.x * window.innerWidth, y: event.y * window.innerHeight,
-          pinching: event.pinching || gestures.pointingPinchActive || (wasPinching && focus?.status === 'ready'), closed,
-        }, closed || gestures.pointingPinch, twoHands)
+          pinching: event.pinching || gestures.pointingPinchActive,
+        }, gestures.pointingPinch)
       }
     }
-  }, [focusRef])
+  }, [])
 
   const paintHands = useCallback((frame: HandFrame) => {
     drawOverlay(frame, canvasRef, videoRef)
@@ -63,7 +56,7 @@ export function useHandsCamera({ enabled, onHand, onPoint, focusRef }: CameraInp
   const devFrames = useCallback((frames: HandFrame[]) => {
     if (!hookDriven.current.hands) {
       reset()
-      if (!hookDriven.current.point) handlePoint.current(null, false, false)
+      if (!hookDriven.current.point) handlePoint.current(null, false)
     }
     hookDriven.current.hands = true
     for (const frame of frames) recognize(frame, true)
@@ -73,10 +66,10 @@ export function useHandsCamera({ enabled, onHand, onPoint, focusRef }: CameraInp
 
   const devPoint = useCallback((event: DevPointEvent) => {
     hookDriven.current.point = true
-    if ('type' in event) handlePoint.current(null, false, false)
+    if ('type' in event) handlePoint.current(null, false)
     else {
-      const { shape = null, pinching = false, closed = false } = event
-      handlePoint.current({ ...event, shape, pinching, closed, t: performance.now() }, closed || pinching, false)
+      const { shape = null, pinching = false, pinch = pinching ? 1 : 0 } = event
+      handlePoint.current({ ...event, shape, pinching, pinch, t: performance.now() }, pinching)
     }
   }, [])
   useDevTracking(handleHand, devFrames, devPoint)

@@ -1,96 +1,130 @@
-import { useLayoutEffect, type ComponentProps, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { wordCount } from '../lib/doc.ts'
-import { isOriginal, optionOrder, replacementFor, TONE_LABELS, type Focus } from './focusModel.ts'
-import { Knob, type KnobHandle } from './Knob.tsx'
-import { optionAngles } from './knob.ts'
-import { LengthTargets } from './LengthTargets.tsx'
+import { Dial } from './dial.ts'
+import { isOriginal, optionOrder, replacementFor, TONE_LABELS, type Focus, type Kind } from './focusModel.ts'
 import type { HandPoint } from './pointer.ts'
-import { PointTarget, usePointTargets } from './PointTarget.tsx'
 
-export function useOptionTargets(focus: Focus | null, focusRef: RefObject<Focus | null>, preview: (selection: number | null, t: number) => void) {
-  const { register, picked, point, lost, confirm, reset } = usePointTargets()
+/** Turning a hand that grabbed like a dial steps through the options. Where it is on the screen doesn't matter. */
+export function useOptionDial(focus: Focus | null, focusRef: RefObject<Focus | null>, preview: (selection: number | null) => void) {
+  const dial = useRef(new Dial())
+  const [grabbed, setGrabbed] = useState(false)
+  const held = useRef<number | null>(null)
   const request = focus?.requestId
   const status = focus?.status
-  useLayoutEffect(reset, [request, status, reset])
-
-  const active = () => {
-    const current = focusRef.current
-    return current && current.status !== 'loading' && current.requestId === request && current.status === status ? current : null
-  }
+  useLayoutEffect(() => {
+    dial.current.reset()
+    setGrabbed(false)
+    held.current = null
+  }, [request, status])
 
   return {
-    registry: { register, picked },
-    lost,
-    clearPick: reset,
-    point(event: HandPoint, twoHands: boolean) {
-      const current = active()
-      if (!current) return
-      const freeze = current.status === 'ready'
-        ? event.shape === 'four' || event.pinching || (current.unit.kind === 'paragraph' && twoHands)
-        : current.unit.kind === 'paragraph' && (twoHands || event.shape === 'four')
-      if (freeze) {
-        point({ ...event, shape: null })
-        return
-      }
-      point(event, (id, t) => {
-        if (id === null) preview(null, t)
-        else if (id.startsWith('choice:')) preview(Number(id.slice('choice:'.length)), t)
-      })
+    grabbed,
+    lost() {
+      dial.current.reset()
+      setGrabbed(false)
     },
-    confirm(keepCurrent: () => void) {
-      const current = active()
-      if (current && !confirm() && current.status === 'ready') keepCurrent()
+    mousePreview(selection: number | null) {
+      preview(selection ?? held.current)
     },
-    confirmLength(keepCurrent: () => void) {
-      if (active() && !confirm(id => id !== 'keep')) keepCurrent()
+    show(selection: number) {
+      held.current = selection
+      preview(selection)
+    },
+    /** Returns how far the dial has turned in degrees, or null while the hand isn't holding it. */
+    point(event: HandPoint): number | null {
+      const current = focusRef.current
+      if (!current || current.requestId !== request || current.status !== status || current.status !== 'ready') return null
+      const step = event.hand ? dial.current.update(event.hand, event.t, event.pinching) : 0
+      const { turned } = dial.current
+      setGrabbed(turned !== null)
+      if (!step) return turned
+      const options = optionOrder(current)
+      const next = options[Math.min(options.length - 1, Math.max(0, options.indexOf(current.sel) + step))]!
+      held.current = next
+      preview(next)
+      return turned
     },
   }
 }
 
-const FAILURE = "Couldn't get versions. Check your connection and try again. Your text is unchanged. Point at Try again and close your hand."
+const LOADING: Record<Kind, string> = {
+  word: 'Finding other words. This takes about 10 seconds.',
+  sentence: 'Writing warmer and colder versions. This takes about 10 seconds.',
+  paragraph: 'Writing shorter and longer versions. This takes about 10 seconds.',
+}
+const FAILURE = 'Couldn’t get versions. Check your connection and try again. Your text is unchanged.'
 
-type FocusOptionsProps = Omit<ComponentProps<typeof LengthTargets>, 'keep'> & {
-  keep: (selection?: number) => void
-  knobRef: RefObject<KnobHandle | null>
-  grabbed: boolean
+type FocusOptionsProps = {
+  focus: Focus
+  keep: (selection: number) => void
+  preview: (selection: number | null) => void
+  retry: () => void
+  leave: () => void
 }
 
-function optionLabel(f: Focus, selection: number): string {
-  const original = isOriginal(f, selection)
-  if (f.unit.kind === 'word') return original ? f.source.slice(f.unit.range.start, f.unit.range.end) : f.alts[selection]!
-  if (f.unit.kind === 'sentence') return TONE_LABELS[selection]!
-  const words = `${wordCount(replacementFor(f, selection) ?? f.source)} words`
-  return original ? `${words} Original` : words
-}
-
-export function FocusOptions(props: FocusOptionsProps) {
-  const { focus, targets, keep, retry, leave, knobRef, grabbed } = props
-  if (focus.status === 'loading') return null
-
-  const length = focus.unit.kind === 'paragraph'
-  const failed = focus.status === 'failed'
-  const order = optionOrder(focus)
-  const originalIndex = order.findIndex(sel => isOriginal(focus, sel))
-  const angles = optionAngles(order.length, originalIndex)
+function lengthLabel(f: Focus, selection: number) {
+  const words = wordCount(replacementFor(f, selection) ?? f.source)
   return (
     <>
-      {!length && (
-        <PointTarget {...targets} targetId="leave" action={leave} className="hm-chip hm-option-corner">
-          Leave without keeping
-        </PointTarget>
-      )}
-      {failed && (
-        <div className={`hm-failure${length ? ' hm-length-failure' : ''}`}>
-          <p className="hm-status" role="alert">{FAILURE}</p>
-          {!length && <PointTarget {...targets} targetId="retry" action={retry} className="hm-chip primary">Try again</PointTarget>}
+      {selection < 0 ? 'Shorter' : selection > 0 ? 'Longer' : 'Original'}
+      <small>{words === 1 ? '1 word' : `${words} words`}</small>
+    </>
+  )
+}
+
+/** What opens at the text: the options once they're ready, or a card while waiting or after a failure. */
+export function FocusOptions({ focus, keep, preview, retry, leave }: FocusOptionsProps) {
+  const kind = focus.unit.kind
+  const choices = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const row = choices.current
+    const active = row?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
+    if (!row || !active) return
+    const bounds = row.getBoundingClientRect()
+    const button = active.getBoundingClientRect()
+    if (button.left < bounds.left) row.scrollLeft += button.left - bounds.left
+    else if (button.right > bounds.right) row.scrollLeft += button.right - bounds.right
+  }, [focus.sel, focus.status])
+  if (focus.status === 'loading') {
+    return (
+      <div className="hm-card" role="status">
+        <span className="hm-spinner" />
+        {LOADING[kind]}
+      </div>
+    )
+  }
+  if (focus.status === 'failed') {
+    return (
+      <div className="hm-card" role="alert">
+        {FAILURE}
+        <div className="hm-card-actions">
+          <button type="button" onClick={retry} className="hm-chip primary">Try again</button>
+          <button type="button" onClick={leave} className="hm-chip">Leave</button>
         </div>
+      </div>
+    )
+  }
+
+  const order = optionOrder(focus)
+  const options = order.map(selection => (
+    <button type="button" key={selection} data-option={selection} onClick={() => keep(selection)}
+      className={isOriginal(focus, selection) ? 'hm-option orig' : 'hm-option'}
+      aria-pressed={focus.sel === selection} onPointerMove={() => preview(selection)}>
+      {kind === 'word'
+        ? isOriginal(focus, selection) ? focus.source.slice(focus.unit.range.start, focus.unit.range.end) : focus.alts[selection]
+        : kind === 'sentence' ? TONE_LABELS[selection] : lengthLabel(focus, selection)}
+    </button>
+  ))
+  return (
+    <>
+      <div className="hm-strip">
+        <div className="hm-choices" ref={choices} onPointerLeave={() => preview(null)}>{options}</div>
+      </div>
+      {kind === 'paragraph' && (!focus.shorter.length || !focus.longer.length) && (
+        <p className="hm-strip-note" role="status">
+          Couldn’t get {focus.shorter.length ? 'longer' : 'shorter'} versions. Leave and open it again to retry.
+        </p>
       )}
-      {!failed && (
-        <Knob ref={knobRef} targets={targets} keep={keep} grabbed={grabbed} selected={focus.sel}
-          original={order[originalIndex]!} word={focus.unit.kind === 'word'}
-          options={order.map((selection, index) => ({ selection, angle: angles[index]!, label: optionLabel(focus, selection) }))} />
-      )}
-      {length && <LengthTargets focus={focus} targets={targets} keep={() => keep()} retry={retry} leave={leave} />}
     </>
   )
 }

@@ -1,14 +1,14 @@
 import type { Focus, Kind } from './focusModel.ts'
 
-type LegendProps = { focus: Focus | null; browseKind: Kind; grabbed: boolean }
+type LegendProps = { focus: Focus | null; browseKind: Kind; settingsOpen: boolean; grabbed: boolean }
 type Item = { icons: string[]; text: string; lit?: boolean; level?: Kind }
 
 const browseItems: Item[] = [
   { icons: ['☝️'], text: 'Words', level: 'word' },
   { icons: ['✌️'], text: 'Sentences', level: 'sentence' },
   { icons: ['🖐'], text: 'Paragraphs', level: 'paragraph' },
-  { icons: ['✊'], text: 'Close to open' },
-  { icons: ['🤏↕'], text: 'Drag to scroll' },
+  { icons: ['🤏'], text: 'Pinch to open' },
+  { icons: ['🤏↕'], text: 'Pinch and drag to scroll' },
 ]
 
 function legendItems(items: Item[]) {
@@ -22,19 +22,31 @@ function legendItems(items: Item[]) {
 }
 
 export function Legend(props: LegendProps) {
-  return <div className={props.focus ? 'hm-legend' : 'hm-legend hm-legend-browse'}>{legendContent(props)}</div>
+  return <div className={props.focus || props.settingsOpen ? 'hm-legend' : 'hm-legend hm-legend-browse'}>{legendContent(props)}</div>
 }
 
-function legendContent({ focus, browseKind, grabbed }: LegendProps) {
+function legendContent({ focus, browseKind, settingsOpen, grabbed }: LegendProps) {
+  if (settingsOpen) return legendItems([
+    { icons: ['👉'], text: 'Point' },
+    { icons: ['🤏'], text: 'Pinch to choose' },
+    { icons: ['👎'], text: 'Thumbs down to close' },
+  ])
   if (!focus) return legendItems(browseItems.map(item => ({ ...item, lit: browseKind === item.level })))
-  if (focus.status === 'loading') return <span><i>Esc</i>Esc to leave</span>
+  const leave = { icons: ['👎'], text: 'Thumbs down to leave' }
+  if (focus.status === 'loading') return legendItems([leave])
   if (focus.status === 'failed') return legendItems([
-    { icons: ['☝️', '✊'], text: 'Point and close' },
-    { icons: ['👎'], text: 'Leave' },
+    { icons: ['🤏'], text: 'Pinch to try again' },
+    leave,
+  ])
+  if (grabbed) return legendItems([
+    { icons: ['↻'], text: 'Turn to explore' },
+    { icons: ['🖐'], text: 'Open your hand to let go' },
+    { icons: ['🤏'], text: 'Pinch to keep' },
   ])
   return legendItems([
-    { icons: ['🤏', '⟳'], text: 'Grab and turn the knob', lit: grabbed },
-    { icons: ['✊'], text: 'Close to keep' },
-    { icons: ['👎'], text: 'Leave' },
+    { icons: ['🖐'], text: 'Open your hand' },
+    { icons: ['↻'], text: 'Grab and turn to explore' },
+    { icons: ['🤏'], text: 'Pinch to keep' },
+    leave,
   ])
 }

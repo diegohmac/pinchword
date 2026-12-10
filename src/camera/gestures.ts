@@ -13,8 +13,6 @@ const fingerJoints = {
 
 type NonThumbFinger = keyof typeof fingerJoints
 
-const fingers = ['index', 'middle', 'ring', 'pinky'] as const
-
 export function distance(a: Point, b: Point): number {
   return Math.hypot(a.x - b.x, a.y - b.y)
 }
@@ -38,17 +36,17 @@ export function fingerExtended(hand: Hand, finger: NonThumbFinger): boolean {
   return classifyFinger(hand, finger) === true
 }
 
-function fingersCurled(hand: Hand): boolean {
-  return fingers.every(finger => classifyFinger(hand, finger) === false)
-}
-
-/** Fingers curled with the thumb pointing down: its tip is the lowest point of the hand, well below its base. */
+/**
+ * A folded hand with the thumb pointing down: its tip is the lowest point, well below its base. The
+ * index has to be folded; one of the other fingers may look straight, since a loose fist often reads so.
+ */
 export function isThumbsDown(hand: Hand): boolean {
-  const lms = hand.landmarks
-  const [wrist, thumbMcp, tip, middleMcp] = [lms[0], lms[2], lms[4], lms[fingerJoints.middle[0]]]
-  if (!wrist || !thumbMcp || !tip || !middleMcp || !fingersCurled(hand)) return false
-  if (tip.y - thumbMcp.y < 0.6 * distance(wrist, middleMcp)) return false
-  return lms.every((p, i) => i === 4 || p.y < tip.y)
+  const { landmarks } = hand
+  const [wrist, thumbBase, tip, middle] = [landmarks[0], landmarks[2], landmarks[4], landmarks[9]]
+  if (!wrist || !thumbBase || !tip || !middle || classifyFinger(hand, 'index') !== false) return false
+  if ((['middle', 'ring', 'pinky'] as const).filter(finger => classifyFinger(hand, finger) !== false).length > 1) return false
+  return tip.y - thumbBase.y >= 0.6 * distance(wrist, middle)
+    && landmarks.every((point, index) => index === 4 || point.y < tip.y)
 }
 
 type ObservedHand = { handedness: Hand['handedness']; wrist: Point }

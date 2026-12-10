@@ -48,9 +48,11 @@ export function App() {
         onChange={setText}
         onKeep={keep}
         onOpenSettings={() => setSettingsOpen(true)}
+        onCloseSettings={closeSettings}
         settingsOpen={settingsOpen}
-      />
-      {settingsOpen && <SettingsPanel settings={settings} claudeFast={claudeFast} onChange={changeSettings} onClose={closeSettings} />}
+      >
+        {settingsOpen && <SettingsPanel settings={settings} claudeFast={claudeFast} onChange={changeSettings} onClose={closeSettings} />}
+      </HandsMode>
     </div>
   )
 }

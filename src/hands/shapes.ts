@@ -1,13 +1,17 @@
-import { distance, fingerExtended, isThumbsDown, type Hand } from '../camera/gestures'
+import { distance, fingerExtended, type Hand } from '../camera/gestures'
+import { CAMERA_ASPECT } from '../camera/size'
 
-export type Shape = 'fist' | 'thumbsDown' | 'none'
 export type LevelShape = 'one' | 'two' | 'four' | null
 
 const LEVEL_JOINTS = [0, 5, 6, 8, 9, 10, 12, 13, 14, 16, 17, 18, 20]
-const FINGER_FOLDS = [[6, 8], [10, 12], [14, 16], [18, 20]] as const
 export const PINCH_DOWN_RATIO = 0.22
 export const PINCH_UP_RATIO = 0.38
-export const PINCH_REACH = 0.45
+/** The middle finger has to be this far from thumb and index for a pinch to start, and this far for it to go on. */
+export const PINCH_APART = 0.45
+export const PINCH_TOGETHER = 0.28
+const FOLDED_REACH = 0.5
+/** Thumb and index this far apart, or more, read as an open hand for the pointer ring. */
+export const PINCH_OPEN_RATIO = 0.7
 
 export function levelShape(hand: Hand): LevelShape {
   const { landmarks } = hand
@@ -38,28 +42,49 @@ export function pinchRatio({ landmarks }: Hand): number | undefined {
   return Number.isFinite(ratio) ? ratio : undefined
 }
 
-export function indexReaches({ landmarks }: Hand): boolean {
-  const [wrist, knuckle, index, middle] = [landmarks[0], landmarks[5], landmarks[8], landmarks[9]]
-  if (!wrist || !knuckle || !index || !middle) return false
-  const palmSize = distance(wrist, middle)
-  const reach = distance(knuckle, index)
-  return palmSize > 0 && Number.isFinite(reach) && reach >= PINCH_REACH * palmSize
+/**
+ * How far the middle fingertip is from the nearer of thumb and index, in palm lengths. A pinch is the
+ * thumb and index alone; in a closing hand or a fist the middle finger comes along.
+ */
+export function pinchApart({ landmarks }: Hand): number {
+  const [wrist, knuckle, thumb, index, middle] = [landmarks[0], landmarks[9], landmarks[4], landmarks[8], landmarks[12]]
+  if (!wrist || !knuckle || !thumb || !index || !middle) return 0
+  const apart = Math.min(distance(index, middle), distance(thumb, middle)) / distance(wrist, knuckle)
+  return Number.isFinite(apart) ? apart : 0
 }
 
-export function classifyShape(hand: Hand, pinchDownRatio = PINCH_DOWN_RATIO): Shape {
-  const { landmarks } = hand
-  for (let index = 0; index < 21; index++) {
-    const point = landmarks[index]
-    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return 'none'
-  }
+/** How far the index fingertip is from its knuckle, in palm lengths. */
+export function indexReach({ landmarks }: Hand): number {
+  const [wrist, knuckle, tip, middle] = [landmarks[0], landmarks[5], landmarks[8], landmarks[9]]
+  return wrist && knuckle && tip && middle ? distance(knuckle, tip) / distance(wrist, middle) : 0
+}
 
-  const wrist = landmarks[0]!
-  if (distance(wrist, landmarks[9]!) === 0) return 'none'
-  if ((pinchRatio(hand) ?? Infinity) < pinchDownRatio && indexReaches(hand)) return 'none'
-  if (fingerExtended(hand, 'index') || fingerExtended(hand, 'middle')
-    || fingerExtended(hand, 'ring') || fingerExtended(hand, 'pinky')) return 'none'
-  if (isThumbsDown(hand)) return 'thumbsDown'
-  return FINGER_FOLDS.every(([joint, tip]) => distance(wrist, landmarks[tip]!) < distance(wrist, landmarks[joint]!))
-    ? 'fist'
-    : 'none'
+/**
+ * How far each finger bends at its middle joint, in degrees, without the thumb. Depth counts, so a finger
+ * curled toward the camera reads as bent too. A straight finger is under about 12, a fist over about 130.
+ */
+export function fingerCurls({ landmarks }: Hand): number[] | undefined {
+  const curls = [5, 9, 13, 17].map(knuckle => {
+    const [a, b, c] = [landmarks[knuckle], landmarks[knuckle + 1], landmarks[knuckle + 3]]
+    if (!a || !b || !c) return NaN
+    const u = [(b.x - a.x) * CAMERA_ASPECT, b.y - a.y, (b.z - a.z) * CAMERA_ASPECT] as const
+    const v = [(c.x - b.x) * CAMERA_ASPECT, c.y - b.y, (c.z - b.z) * CAMERA_ASPECT] as const
+    const cos = (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / (Math.hypot(...u) * Math.hypot(...v))
+    return Math.acos(Math.min(1, Math.max(-1, cos))) * 180 / Math.PI
+  })
+  return curls.every(Number.isFinite) ? curls : undefined
+}
+
+/** Index and middle both curled in, as in a fist or a thumbs down. */
+export function handFolded(hand: Hand): boolean {
+  const [wrist, knuckle, tip] = [hand.landmarks[0], hand.landmarks[9], hand.landmarks[12]]
+  if (!wrist || !knuckle || !tip) return false
+  return indexReach(hand) < FOLDED_REACH && distance(knuckle, tip) < FOLDED_REACH * distance(wrist, knuckle)
+}
+
+/** How close thumb and index are, from 0 (open) to 1 (touching), so the ring can show a click coming. */
+export function pinchProgress(hand: Hand): number {
+  const ratio = pinchRatio(hand)
+  if (ratio === undefined || pinchApart(hand) < PINCH_TOGETHER) return 0
+  return Math.min(1, Math.max(0, (PINCH_OPEN_RATIO - ratio) / (PINCH_OPEN_RATIO - PINCH_DOWN_RATIO)))
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  clipTargets, EMPTY_PREVIEW_DWELL, EMPTY_TARGET_PICK, nearestTarget, pickTarget, pickWhilePointing,
-  PREVIEW_DWELL_MS, previewDwell, RELEASE_MS, SNAP_MAX, SWITCH_DWELL_MS, targetDistance, type TargetPick,
+  clipTargets, EMPTY_TARGET_PICK, nearestTarget, pickTarget, pickWhilePointing,
+  RELEASE_MS, SNAP_MAX, SWITCH_DWELL_MS, targetDistance, type TargetPick,
 } from './targets.ts'
 
 const height = 1000
@@ -62,36 +62,12 @@ describe('pointer targets', () => {
   it('freezes the current pick and restarts the switch dwell after an unclear shape', () => {
     const initial = pick(50, 10)
     const pending = pick(110, 10, initial, 20)
-    const hand = { x: 110, y: 10, t: 400, pinching: false, closed: true } as const
+    const hand = { x: 110, y: 10, t: 400, pinching: true, pinch: 1 } as const
     const frozen = pickWhilePointing({ ...hand, shape: null }, targets, pending, height)
     expect(frozen).toEqual(initial)
-    const resumed = pickWhilePointing({ ...hand, shape: 'one', closed: false }, targets, frozen, height)
+    const resumed = pickWhilePointing({ ...hand, shape: 'one', pinching: false, pinch: 0 }, targets, frozen, height)
     expect(resumed).toMatchObject({ id: 'a', challenger: { id: 'b', since: 400 } })
     expect(pick(110, 10, resumed, 400 + SWITCH_DWELL_MS).id).toBe('b')
   })
 
-  it('previews after a continuous point and counts time spent switching to the new target', () => {
-    const first = pick(50, 10)
-    const dwell = previewDwell(EMPTY_TARGET_PICK, first, EMPTY_PREVIEW_DWELL, 0)
-    expect(previewDwell(first, first, dwell, PREVIEW_DWELL_MS - 1).previewed).toBe(false)
-    const preview = previewDwell(first, first, dwell, PREVIEW_DWELL_MS)
-    expect(preview.previewed).toBe(true)
-
-    const pending = pick(110, 10, first, 200)
-    expect(previewDwell(first, pending, preview, 200)).toBe(preview)
-    const second = pick(110, 10, pending, 200 + SWITCH_DWELL_MS)
-    const next = previewDwell(pending, second, preview, 200 + SWITCH_DWELL_MS)
-    expect(next.previewed).toBe(false)
-    expect(previewDwell(second, second, next, 200 + PREVIEW_DWELL_MS).previewed).toBe(true)
-  })
-
-  it('starts the preview dwell again after a break before the first preview', () => {
-    const first = pick(50, 10)
-    const dwell = previewDwell(EMPTY_TARGET_PICK, first, EMPTY_PREVIEW_DWELL, 0)
-    const away = pick(800, 900, first, 100)
-    const interrupted = previewDwell(first, away, dwell, 100)
-    expect(interrupted).toBe(EMPTY_PREVIEW_DWELL)
-    const back = pick(50, 10, away, 200)
-    expect(previewDwell(away, back, interrupted, 200)).toEqual({ since: 200, previewed: false })
-  })
 })

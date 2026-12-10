@@ -23,15 +23,9 @@ export const isOriginal = (f: Focus, sel: number) => (f.unit.kind === 'word' ? s
 export const TONE_STOPS = [-2, -1, 0, 1, 2] as const
 export const TONE_LABELS: Record<number, string> = { [-2]: 'Colder', [-1]: 'Cold', 0: 'Original', 1: 'Warm', 2: 'Warmer' }
 
-export function wordOptionOrder(alternatives: number): number[] {
-  const middle = Math.floor(alternatives / 2)
-  return Array.from({ length: alternatives + 1 }, (_, index) =>
-    index === middle ? -1 : index < middle ? index : index - 1,
-  )
-}
-
+/** Options in the order they show: words list their alternatives with the original last. */
 export function optionOrder(f: Focus): readonly number[] {
-  if (f.unit.kind === 'word') return wordOptionOrder(f.alts.length)
+  if (f.unit.kind === 'word') return [...f.alts.keys(), -1]
   if (f.unit.kind === 'sentence') return TONE_STOPS
   return [
     ...f.shorter.map(variant => -variant.stop).sort((a, b) => a - b),

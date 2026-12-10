@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isOriginal, optionOrder, previewFor, replacementFor, wordOptionOrder, type Focus } from './focusModel.ts'
+import { isOriginal, optionOrder, previewFor, replacementFor, type Focus } from './focusModel.ts'
 
 const source = 'One cat. It naps.'
 const word: Focus = {
@@ -72,15 +72,12 @@ describe('replacementFor and previewFor', () => {
   })
 })
 
-describe('wordOptionOrder', () => {
-  it('keeps the original between the two halves without renumbering alternatives', () => {
-    expect(wordOptionOrder(4)).toEqual([0, 1, -1, 2, 3])
-    expect(wordOptionOrder(5)).toEqual([0, 1, -1, 2, 3, 4])
-    expect(wordOptionOrder(6)).toEqual([0, 1, 2, -1, 3, 4, 5])
-  })
-})
-
 describe('optionOrder', () => {
+  it('lists word alternatives in order with the original last', () => {
+    expect(optionOrder({ ...word, alts: ['dog', 'fox', 'owl'] })).toEqual([0, 1, 2, -1])
+  })
+
+
   it('orders only the available length stops around the original', () => {
     expect(optionOrder(paragraph)).toEqual([-2, -1, 0, 1])
     expect(optionOrder({ ...paragraph, shorter: [] })).toEqual([0, 1])

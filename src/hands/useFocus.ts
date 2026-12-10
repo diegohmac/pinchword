@@ -2,11 +2,7 @@ import { useCallback, useRef, useState, type RefObject } from 'react'
 import { requestTones, requestVariants, requestWords } from '../lib/api.ts'
 import { paragraphsOf, targetWords, type Draft } from '../lib/doc.ts'
 import { occurrenceIn, segment } from '../lib/segment.ts'
-import { lengthAtClose } from './focus.ts'
-import type { KnobHandle } from './Knob.tsx'
-import { knobAngle, nudgeKnob, optionAngles, pickKnob, startKnob, type KnobTurn } from './knob.ts'
-import type { ViewportPoint } from './pointer.ts'
-import { isOriginal, optionOrder, previewFor, type Focus, type Unit } from './focusModel.ts'
+import { isOriginal, previewFor, type Focus, type Unit } from './focusModel.ts'
 
 export function useFocus(
   draftRef: RefObject<Draft>,
@@ -16,39 +12,19 @@ export function useFocus(
   const focusRef = useRef<Focus | null>(null)
   const requestRef = useRef(0)
   const abortRef = useRef<AbortController | null>(null)
-  const historyRef = useRef<{ t: number; value: number }[]>([])
-  const knobRef = useRef<KnobHandle>(null)
-  const turnRef = useRef<{ order: readonly number[]; angles: number[]; turn: KnobTurn } | null>(null)
-  const [grabbed, setGrabbed] = useState(false)
 
   const setFocus = useCallback((f: Focus | null) => {
     focusRef.current = f
     setFocusState(f)
   }, [])
 
-  const select = useCallback(
-    (sel: number, t: number) => {
-      const f = focusRef.current
-      if (!f || f.sel === sel) return
-      historyRef.current.push({ t, value: sel })
-      if (historyRef.current.length > 60) historyRef.current.shift()
-      setFocus({ ...f, sel })
-    },
-    [setFocus],
-  )
-
   const abortRequest = useCallback(() => abortRef.current?.abort(), [])
-  const releaseKnob = useCallback(() => {
-    turnRef.current = null
-    setGrabbed(false)
-  }, [])
 
   const leave = useCallback(() => {
     abortRef.current?.abort()
     abortRef.current = null
-    releaseKnob()
     setFocus(null)
-  }, [releaseKnob, setFocus])
+  }, [setFocus])
 
   // ---- requests -------------------------------------------------------------
   const openFocus = useCallback(
@@ -72,15 +48,12 @@ export function useFocus(
         longer: [],
         sel: unit.kind === 'word' ? -1 : 0,
       }
-      historyRef.current = []
-      releaseKnob()
       setFocus(base)
       const script = d.text
       const settle = (patch: Partial<Focus> | null) => {
         const f = focusRef.current
         if (ac.signal.aborted || !f || f.requestId !== requestId) return
         const readyAt = performance.now()
-        historyRef.current = [{ t: readyAt, value: f.sel }]
         setFocus(patch ? { ...f, ...patch, status: 'ready', readyAt } : { ...f, status: 'failed' })
       }
       const fail = (e: unknown) => {
@@ -127,68 +100,24 @@ export function useFocus(
         })
       }
     },
-    [draftRef, releaseKnob, setFocus],
+    [draftRef, setFocus],
   )
 
-  const keep = useCallback(
-    (sel: number) => {
-      const f = focusRef.current
-      if (!f || f.status !== 'ready' || isOriginal(f, sel)) return
-      const after = previewFor(f, sel)
-      onKeep(f.unit.pid, f.source, after)
-      leave()
-    },
-    [leave, onKeep],
-  )
-
-  const keepOption = (sel?: number) => {
+  /** Keeps an option, or leaves when it's the original. */
+  const keepOption = useCallback((sel: number) => {
     const f = focusRef.current
     if (!f || f.status !== 'ready') return
-    const option = sel ?? f.sel
-    if (isOriginal(f, option)) leave()
-    else keep(option)
-  }
+    if (!isOriginal(f, sel)) onKeep(f.unit.pid, f.source, previewFor(f, sel))
+    leave()
+  }, [leave, onKeep])
 
-  const keepLength = (closedAt: number) => {
-    const f = focusRef.current
-    if (f?.unit.kind !== 'paragraph' || f.status !== 'ready' || f.readyAt === null) return
-    const selection = lengthAtClose(closedAt, f.readyAt, historyRef.current, f.sel)
-    if (selection !== null) keepOption(selection)
-  }
-
-  function previewOption(sel: number | null, t: number) {
+  /** Shows an option in the text, or the original when nothing is pointed at. */
+  const previewOption = useCallback((sel: number | null) => {
     const f = focusRef.current
     if (!f || f.status !== 'ready') return
-    select(sel ?? (f.unit.kind === 'word' ? -1 : 0), t)
-  }
+    const next = sel ?? (f.unit.kind === 'word' ? -1 : 0)
+    if (f.sel !== next) setFocus({ ...f, sel: next })
+  }, [setFocus])
 
-  function grabKnob(): boolean {
-    const f = focusRef.current
-    if (!f || f.status !== 'ready' || !knobRef.current) return false
-    const order = optionOrder(f)
-    const angles = optionAngles(order.length, order.findIndex(sel => isOriginal(f, sel)))
-    turnRef.current = { order, angles, turn: startKnob(order.indexOf(f.sel)) }
-    setGrabbed(true)
-    return true
-  }
-
-  function moveKnob(point: ViewportPoint): boolean {
-    const f = focusRef.current
-    const grab = turnRef.current
-    const knob = knobRef.current
-    if (!f || !grab || !knob) return false
-
-    const next = nudgeKnob(grab.turn, point.x, window.innerWidth, grab.order.length)
-    if (next.position !== grab.turn.position) knob.paint(knobAngle(next.position, grab.angles))
-    if (next.atEnd && next.atEnd !== grab.turn.atEnd) knob.shake(next.atEnd)
-    grab.turn = next
-    const index = pickKnob(next.position, grab.order.indexOf(f.sel))
-    select(grab.order[index]!, point.t)
-    return true
-  }
-
-  return {
-    focus, focusRef, openFocus, previewOption, keepOption, leave, abortRequest, keepLength,
-    knobRef, grabbed, grabKnob, moveKnob, releaseKnob,
-  }
+  return { focus, focusRef, openFocus, previewOption, keepOption, leave, abortRequest }
 }

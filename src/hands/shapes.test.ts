@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { classifyShape, indexReaches, levelShape, pinchRatio } from './shapes'
+import {
+  handFolded, levelShape, pinchApart, pinchProgress, pinchRatio, PINCH_APART, PINCH_DOWN_RATIO, PINCH_OPEN_RATIO, PINCH_TOGETHER,
+} from './shapes'
 import { makeHand } from './testHands'
 
 describe('pinchRatio', () => {
@@ -10,22 +12,23 @@ describe('pinchRatio', () => {
 
   it('measures a relaxed pinch regardless of scale, rotation, or handedness', () => {
     const hand = makeHand({ shape: 'three', pinchRatio: 0.16, rotation: 0.7, scale: 0.24, handedness: 'Right' })
-    expect(classifyShape(hand)).toBe('none')
     expect(pinchRatio(hand)).toBeCloseTo(0.16)
   })
 
-  it('measures a curled index touching the thumb without treating it as a pinch candidate', () => {
-    const fist = makeHand({ shape: 'fist', pinchRatio: 0.1 })
-    expect(pinchRatio(fist)).toBeCloseTo(0.1)
-    expect(indexReaches(fist)).toBe(false)
-    expect(classifyShape(fist)).toBe('fist')
-  })
-
-  it('accepts index reach from the knuckle even near the wrist', () => {
-    const hand = makeHand({ shape: 'fist', indexTip: [0.16, -1.02], pinchRatio: 0.1 })
-    expect(pinchRatio(hand)).toBeCloseTo(0.1)
-    expect(indexReaches(hand)).toBe(true)
-    expect(classifyShape(hand)).toBe('none')
+  it('tells a pinch from a closing hand by where the middle finger is', () => {
+    for (const shape of ['pinch', 'one', 'two'] as const) {
+      const hand = makeHand({ shape, pinchRatio: 0.1 })
+      expect(pinchApart(hand)).toBeGreaterThan(PINCH_APART)
+      expect(handFolded(hand)).toBe(false)
+    }
+    // An "OK": the index curls to the thumb while the other fingers stay up.
+    const ok = makeHand({ shape: 'flat', indexTip: [-0.45, -1.35], pinchRatio: 0.1 })
+    expect(pinchApart(ok)).toBeGreaterThan(PINCH_APART)
+    expect(handFolded(ok)).toBe(false)
+    const fist = makeHand({ shape: 'fist', indexTip: [-0.2, -1.1], pinchRatio: 0.1 })
+    expect(pinchApart(fist)).toBeLessThan(PINCH_TOGETHER)
+    expect(handFolded(fist)).toBe(true)
+    expect(pinchProgress(fist)).toBe(0)
   })
 
   it('returns undefined without a measurable palm and fingertips', () => {
@@ -68,38 +71,16 @@ describe('levelShape', () => {
   })
 })
 
-describe('classifyShape', () => {
-  it.each(['thumbsDown', 'fist', 'none'] as const)('recognizes %s when scaled, turned and mirrored', shape => {
-    expect(classifyShape(makeHand({ shape, scale: 0.07, rotation: 0.31 }))).toBe(shape)
-    expect(classifyShape(makeHand({ shape, scale: 0.15, rotation: -0.4, handedness: 'Right' }))).toBe(shape)
+describe('pinchProgress', () => {
+  it('runs from 0 with thumb and index apart to 1 when they touch', () => {
+    expect(pinchProgress(makeHand({ shape: 'flat' }))).toBe(0)
+    expect(pinchProgress(makeHand({ shape: 'one', pinchRatio: PINCH_OPEN_RATIO }))).toBeCloseTo(0)
+    expect(pinchProgress(makeHand({ shape: 'one', pinchRatio: (PINCH_OPEN_RATIO + PINCH_DOWN_RATIO) / 2 }))).toBeCloseTo(0.5)
+    expect(pinchProgress(makeHand({ shape: 'pinch', pinchRatio: PINCH_DOWN_RATIO }))).toBeCloseTo(1)
+    expect(pinchProgress(makeHand({ shape: 'pinch', pinchRatio: 0.05 }))).toBe(1)
   })
 
-  it.each(['one', 'two', 'three', 'pinch'] as const)('leaves the %s pose unclassified', shape => {
-    expect(classifyShape(makeHand({ shape }))).toBe('none')
-  })
-
-  it.each(['pinch', 'two'] as const)('does not confirm a %s pinch with the index reaching out', shape => {
-    const hand = makeHand({ shape, pinchRatio: 0.16 })
-    expect(pinchRatio(hand)).toBeCloseTo(0.16)
-    expect(classifyShape(hand)).toBe('none')
-  })
-
-  it('only reads thumbs down when the thumb hangs below every other landmark', () => {
-    const down = makeHand({ shape: 'thumbsDown', rotation: Math.PI })
-    expect(classifyShape(down)).toBe('fist')
-  })
-
-  it('ignores a relaxed finger that has not folded toward the wrist', () => {
-    const hand = makeHand({ shape: 'fist' })
-    hand.landmarks[8] = { ...hand.landmarks[6]!, y: hand.landmarks[6]!.y - 0.005 }
-    expect(classifyShape(hand)).toBe('none')
-  })
-
-  it('returns none for missing landmarks or a collapsed palm', () => {
-    const hand = makeHand()
-    hand.landmarks[9] = { ...hand.landmarks[0]! }
-    expect(classifyShape(hand)).toBe('none')
-    hand.landmarks.pop()
-    expect(classifyShape(hand)).toBe('none')
+  it('reads an unmeasurable hand as open', () => {
+    expect(pinchProgress(makeHand({ scale: 0 }))).toBe(0)
   })
 })

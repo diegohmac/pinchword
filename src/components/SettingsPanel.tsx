@@ -57,16 +57,9 @@ export function SettingsPanel({ settings, claudeFast, onChange, onClose }: Props
         {seg(settings.cli, [{ id: 'claude', label: 'Claude CLI' }, { id: 'codex', label: 'Codex CLI' }], (cli) => set({ cli }), 'Write versions with')}
       </div>
       <div className="row">
-        <label className="lbl" htmlFor="settings-model">
-          Model
-        </label>
-        <select id="settings-model" value={settings.model} onChange={(e) => set({ model: e.target.value })}>
-          {MODELS[settings.cli].map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.label}
-            </option>
-          ))}
-        </select>
+        <span className="lbl">Model</span>
+        {/* Buttons, not a menu: a hand can't open the browser's own menus. */}
+        {seg(settings.model, MODELS[settings.cli], (model) => set({ model }), 'Model')}
       </div>
       <div className="row">
         <span className="lbl">Reasoning</span>

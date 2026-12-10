@@ -112,7 +112,8 @@ export function useBrowse(paragraphs: readonly Paragraph[], active: boolean, tex
       return
     }
     pendingPoint.current = null
-    if (measuredLevel.current === level) updatePick(event)
+    // While thumb and index close, the pick holds, so the click opens what glowed before it.
+    if (measuredLevel.current === level) updatePick(event.pinching ? { ...event, shape: null } : event)
   }
 
   function scroll(event: DragGesture) {

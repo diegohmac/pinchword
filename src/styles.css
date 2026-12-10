@@ -78,13 +78,25 @@ button { font: inherit; cursor: pointer; }
 .hm-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
 .hm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .hm-pointer {
-  box-sizing: border-box; position: absolute; top: 0; left: 0; z-index: 1;
-  width: 18px; height: 18px; border: 2px solid var(--hm-fg); border-radius: 50%;
+  /* --pinch runs from 0 (thumb and index apart) to 1 (touching): the ring closes as a click comes. */
+  --pinch: 0;
+  box-sizing: border-box; position: absolute; top: 0; left: 0; z-index: 70;
+  width: calc(22px - 10px * var(--pinch)); height: calc(22px - 10px * var(--pinch));
+  border: 2px solid var(--hm-fg); border-radius: 50%;
   box-shadow: 0 0 0 2px color-mix(in oklab, var(--hm-bg) 80%, transparent); pointer-events: none;
-  transition: width 80ms, height 80ms, background-color 80ms;
+  transition: width 60ms, height 60ms, background-color 60ms;
 }
-.hm-pointer.filled { width: 12px; height: 12px; background-color: var(--hm-fg); }
-.hm-pointer[data-inactive] { display: none; }
+/* The button under the ring. The text's own glow rests meanwhile, so only one thing looks ready to open. */
+.hm button[data-picked] { outline: 2px solid var(--hm-marker); outline-offset: 1px; box-shadow: 0 0 0 6px var(--hm-glow); }
+.hm .hm-option[data-picked] { outline-offset: -2px; box-shadow: none; }
+.hm:has(button[data-picked]) .hm-glow { background: transparent; box-shadow: none; }
+.hm-pointer.dial { width: 44px; height: 44px; border: 3px solid var(--hm-marker); box-shadow: 0 0 0 5px var(--hm-glow); }
+.hm-pointer.dial::after {
+  content: ''; position: absolute; left: 50%; top: 3px; width: 4px; height: 12px; margin-left: -2px; border-radius: 2px;
+  background: var(--hm-fg); transform: rotate(var(--turn, 0deg)); transform-origin: 50% 16px;
+}
+.hm-pointer.filled { width: 10px; height: 10px; background-color: var(--hm-fg); }
+.hm-pointer.dial.filled::after { display: none; }
 .hm-top {
   position: absolute; left: 0; right: 0; top: 0; height: var(--hm-bar); padding: 0 16px; border-bottom: 1px solid var(--hm-line);
   display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: .7em;
@@ -104,9 +116,11 @@ button { font: inherit; cursor: pointer; }
 .hm-text p { margin: 0 0 .7em; }
 /* The text column sits in the middle of the page and the whole width scrolls, like a document. */
 .hm-text.hm-browse { left: 0; right: 0; width: auto; padding: 4px max(16px, calc((100% - 34em) / 2)); overflow-wrap: anywhere; }
+/* Opening options swaps the text box for a copy with room around it; the app keeps the scroll itself. */
+.hm-text { overflow-anchor: none; }
 .hm-edit { position: relative; }
-/* The pointing layer and the text box must lay out the same letters in the same places. */
-.hm-edit-mirror, .hm-edit-input {
+/* The pointing layer, the text box and the text under open options lay out the same letters in the same places. */
+.hm-edit-mirror, .hm-edit-input, .hm-read {
   box-sizing: border-box; margin: 0; padding: 0; border: 0; font: inherit; line-height: inherit; letter-spacing: inherit;
   white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; tab-size: 4;
   /* Splitting text into spans breaks kerning and ligatures at each edge, so neither layer uses them. */
@@ -125,20 +139,6 @@ button { font: inherit; cursor: pointer; }
   border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone;
 }
 .hm-dim { color: var(--hm-dim); }
-.hm .hm-focus-word {
-  inset: 35vh 28vw 36vh; width: auto; display: grid; align-content: safe center; text-align: center;
-  line-height: 1.45; overflow-wrap: anywhere;
-}
-.hm .hm-focus-word p { margin: 0; }
-.hm .hm-focus-sentence {
-  inset: 24vh 6vw 33vh; width: auto; font-size: 1.2em; line-height: 1.4; overflow-wrap: anywhere;
-}
-.hm .hm-focus-paragraph { bottom: 32vh; font-size: 1.12em; width: min(54vw, 34em); overflow-wrap: anywhere; }
-.hm .hm-focus-ready {
-  inset: 17% 6vw 67%; width: auto; align-content: start; text-align: center; font-size: 1.2em;
-}
-.hm .hm-focus-failed { inset: 30vh 6vw 51vh; align-content: start; width: auto; text-align: center; }
-.hm .hm-focus-paragraph.hm-focus-failed { top: 24vh; bottom: 58vh; }
 .hm-mark { background: var(--hm-marker); color: var(--hm-on-marker); border-radius: 3px; padding: 0 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .hm-tone-changed { text-decoration: underline 2px var(--hm-marker); text-underline-offset: .22em; }
 .hm-scramble { font-family: var(--font-mono); font-size: .9em; color: var(--hm-guide); }
@@ -147,77 +147,39 @@ button { font: inherit; cursor: pointer; }
 @keyframes hm-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .hm-spinner { animation: none; } }
 .hm .hm-chip {
-  box-sizing: border-box; position: absolute; transform: translate(-50%, -50%);
-  font: inherit; font-size: .9em; line-height: 1.2; min-height: min(44px, 12vh); padding: .45em .95em;
-  border: 1px solid var(--hm-guide); border-radius: 999px;
+  box-sizing: border-box; font: inherit; line-height: 1.2; padding: .4em .95em;
+  border: 1px solid var(--hm-line); border-radius: 999px;
   background: var(--hm-surface); color: var(--hm-fg); white-space: nowrap;
 }
 .hm .hm-chip.primary { background: var(--hm-fg); color: var(--hm-bg); border-color: var(--hm-fg); }
-.hm .hm-chip[data-picked] {
-  border-color: var(--hm-marker); box-shadow: 0 0 0 4px var(--hm-glow);
+/* ---- options, opened at the text ---- */
+/* Room above and below the text, so a strip or menu fits even at the very top or bottom. */
+.hm-doc { position: relative; padding-block: 5em 60vh; }
+.hm-read { color: var(--hm-fg); }
+/* No padding on the marked word, so the text around it doesn't shift. */
+.hm-read .hm-mark { padding: 0; box-shadow: 0 0 0 2px var(--hm-marker); }
+.hm-pop { position: absolute; left: 0; z-index: 2; font-family: var(--font-sans); }
+.hm-pop-sentence, .hm-pop-paragraph { right: 0; }
+.hm-pop-word { width: max-content; max-width: 100%; }
+.hm-strip, .hm-card {
+  background: var(--hm-surface); border: 1px solid var(--hm-line); border-radius: 12px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / .12);
 }
-.hm-knob {
-  position: absolute; bottom: 7%; left: 50%; width: min(100vw, 132vh); aspect-ratio: 2;
-  transform: translateX(-50%); pointer-events: none;
+.hm-strip { display: flex; align-items: center; gap: 6px; padding: 4px; }
+.hm-choices { flex: 1; min-width: 0; display: flex; gap: 4px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+.hm-option {
+  flex: 1 0 auto; border: 0; border-radius: 8px; padding: .7em .5em;
+  font: inherit; font-size: .72em; line-height: 1.25; text-align: center;
+  background: transparent; color: var(--hm-guide);
 }
-.hm-knob svg { display: block; width: 100%; height: 100%; }
-.hm-knob-track, .hm-knob-fill { fill: none; }
-.hm-knob-track { stroke: var(--hm-dim); stroke-width: 2; }
-.hm-knob-fill { stroke: var(--hm-marker); stroke-width: 3; }
-.hm-knob-tick { stroke: var(--hm-guide); stroke-width: 2; }
-.hm-knob-face {
-  fill: color-mix(in srgb, var(--hm-bg) 94%, var(--hm-fg));
-  stroke: var(--hm-dim); stroke-width: 2;
-}
-.hm-knob-grip {
-  fill: none; stroke: color-mix(in srgb, var(--hm-fg) 12%, transparent);
-  stroke-width: 8; stroke-dasharray: 2 9;
-}
-.hm-knob-needle { fill: var(--hm-marker); stroke: var(--hm-marker); }
-.hm-knob-needle line { stroke-width: 4; stroke-linecap: round; }
-.hm-knob-option {
-  position: absolute; transform: translate(-50%, -50%); pointer-events: auto;
-  max-width: 19%; min-height: 28px; padding: 0; border: 0;
-  background: transparent; color: var(--hm-guide); font: inherit; text-align: center;
-}
-.hm-knob-option.orig { font-style: italic; }
-.hm-knob-label {
-  display: inline-block; padding: .3em .75em; border-radius: 999px;
-  font-size: .9em; line-height: 1.2; overflow-wrap: anywhere;
-}
-.hm-focus-word.hm-focus-ready ~ .hm-knob .hm-knob-label { font-family: var(--serif); }
-.hm-knob-option[data-picked] .hm-knob-label {
-  color: var(--hm-fg); box-shadow: 0 0 0 4px var(--hm-glow);
-}
-.hm-knob-option[aria-pressed="true"] .hm-knob-label {
-  font-weight: 600; background: var(--hm-marker); color: var(--hm-on-marker);
-}
-.hm-knob-caption {
-  position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%);
-  color: var(--hm-guide); font: normal .6em var(--font-sans); letter-spacing: .08em;
-}
-.hm-knob-grabbed {
-  position: absolute; left: 50%; top: 91.25%; transform: translate(-50%, -50%);
-  color: var(--hm-guide); font-size: .67em;
-}
-.hm-focus-paragraph.hm-focus-ready ~ .hm-knob { bottom: 14%; width: min(100vw, 120vh); }
-.hm .hm-option-corner {
-  top: calc(var(--hm-bar) + 10px); right: 16px; transform: none; min-height: 0; padding: .35em .8em; font-size: .8em;
-}
-.hm .hm-length-primary, .hm .hm-length-leave { top: 74%; }
-.hm .hm-length-primary { left: 30%; min-width: min(7em, 22vw); }
-.hm .hm-length-leave { left: 62%; width: max-content; max-width: 36vw; white-space: normal; }
-.hm-length-actions {
-  position: absolute; left: 4vw; right: 4vw; bottom: 7.5vh;
-  display: flex; justify-content: center; gap: .75em;
-}
-.hm .hm-length-actions .hm-chip {
-  position: static; transform: none; min-height: 0; padding-block: .35em;
-}
-.hm .hm-failure { position: absolute; inset: 0; text-align: center; pointer-events: none; }
-.hm .hm-failure .hm-status { position: absolute; inset: 52% 10% auto; max-width: 42em; margin: 0 auto; }
-.hm .hm-length-failure .hm-status { top: 44%; }
-.hm .hm-failure .hm-chip { left: 50%; top: 82%; pointer-events: auto; }
+.hm-pop-word .hm-option { font-family: var(--serif); }
+.hm-option.orig { color: var(--hm-fg); font-style: italic; }
+.hm-option small { display: block; font-size: .85em; margin-top: .2em; font-style: normal; }
+.hm-option[aria-pressed="true"] { background: var(--hm-marker); color: var(--hm-on-marker); font-weight: 600; }
+.hm-strip-note { font-size: .68em; color: var(--hm-guide); margin: .5em .3em 0; }
+.hm-card { padding: .7em .85em; font-size: .72em; line-height: 1.45; }
+.hm-pop-word .hm-card { max-width: 22em; }
+.hm-card-actions { display: flex; gap: 8px; margin-top: .7em; }
 .hm-legend { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px 22px; padding: 10px 16px; font-size: .66em; color: var(--hm-guide); background: var(--hm-bg); border-top: 1px solid var(--hm-line); }
 .hm-legend-browse { column-gap: 8px; }
 .hm-legend b { color: var(--hm-guide); font-weight: normal; }
@@ -238,12 +200,10 @@ button { font: inherit; cursor: pointer; }
 .settings-panel h3 { margin: 0 0 4px; font-size: 15px; }
 .settings-panel .row { margin-top: 14px; }
 .settings-panel .lbl { display: block; font-size: 12px; color: var(--muted-foreground); margin-bottom: 6px; }
-.settings-panel .segs { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-.settings-panel .segs button { font: inherit; font-size: 13px; padding: 6px 11px; border: 0; border-right: 1px solid var(--border); background: transparent; color: var(--foreground); }
-.settings-panel .segs button:last-child { border-right: 0; }
-.settings-panel .segs button.on { background: var(--primary); color: var(--primary-foreground); }
+.settings-panel .segs { display: flex; flex-wrap: wrap; gap: 6px; }
+.settings-panel .segs button { font: inherit; font-size: 13px; padding: 6px 11px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--foreground); }
+.settings-panel .segs button.on { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
 .settings-panel .segs button:disabled { color: color-mix(in oklab, var(--muted-foreground) 60%, transparent); cursor: default; }
-.settings-panel select { font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--foreground); min-width: 220px; }
 .settings-panel .hint { font-size: 12px; color: var(--muted-foreground); margin: 6px 0 0; line-height: 1.45; }
 .settings-panel .foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 18px; }
 .settings-panel .foot .hint { margin: 0; }

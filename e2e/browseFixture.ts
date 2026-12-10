@@ -1,11 +1,14 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import type { HandFrame } from '../src/camera/gestures.ts'
 import type { DevPointEvent } from '../src/hands/devHooks.ts'
-import { NUDGE_STEP } from '../src/hands/knob.ts'
+import { TURN_STEP } from '../src/hands/dial.ts'
 import { LEVEL_HOLD_MS } from '../src/hands/level.ts'
 import type { HandsEvent } from '../src/hands/recognizer.ts'
 import type { LevelShape } from '../src/hands/shapes.ts'
-import { PREVIEW_DWELL_MS, SWITCH_DWELL_MS } from '../src/hands/targets.ts'
+import { RELEASE_MS, SWITCH_DWELL_MS } from '../src/hands/targets.ts'
+import { makeHand, turned } from '../src/hands/testHands.ts'
+
+type PointWindow = typeof window & { __pointEvent: (ev: DevPointEvent) => void }
 
 export async function openHands(page: Page, script: string) {
   await page.goto('/')
@@ -22,7 +25,7 @@ export const sendFrames = (page: Page, frames: HandFrame[]) =>
   page.evaluate(inputs => (window as unknown as { __handsFrames: (frames: HandFrame[]) => void }).__handsFrames(inputs), frames)
 
 export const sendPoint = (page: Page, event: DevPointEvent) =>
-  page.evaluate(ev => (window as unknown as { __pointEvent: (ev: DevPointEvent) => void }).__pointEvent(ev), event)
+  page.evaluate(ev => (window as PointWindow).__pointEvent(ev), event)
 
 /** Aim at a line, since the center of wrapped text can fall outside it. */
 export async function targetPoint(target: Locator) {
@@ -43,11 +46,36 @@ export async function pointAt(page: Page, target: Locator) {
   await sendPoint(page, event)
 }
 
-export async function previewOption(target: Locator) {
-  const page = target.page()
-  await pointAt(page, target)
-  await page.waitForTimeout(PREVIEW_DWELL_MS)
-  await sendPoint(page, { ...await targetPoint(target), shape: 'one' })
+// Frames are sent faster than they would happen, so each page keeps its own clock that never goes back.
+const clocks = new WeakMap<Page, number>()
+
+/** Moves a tracked hand to a shape and an angle in degrees. */
+export async function moveHand(page: Page, shape: 'flat' | 'grab', from: number, to = from) {
+  const FRAMES = 12
+  let t = Math.max(await page.evaluate(() => performance.now()), clocks.get(page) ?? 0)
+  // Low enough to keep the ring clear of the options.
+  const hand = makeHand({ shape, cx: 0.55, cy: 0.75 })
+  await sendFrames(page, Array.from({ length: FRAMES }, (_, i) => (
+    { t: t += 33, hands: [turned(hand, from + (to - from) * (i + 1) / FRAMES)] }
+  )))
+  clocks.set(page, t)
+}
+
+/** Grabs the dial, turns it by that many options, lets go and brings the open hand back. */
+export async function turnOptions(page: Page, direction: 'left' | 'right', options = 1) {
+  const angle = (direction === 'left' ? -1 : 1) * (options * TURN_STEP + 4)
+  await moveHand(page, 'flat', 0)
+  await moveHand(page, 'grab', 0)
+  await moveHand(page, 'grab', 0, angle)
+  await moveHand(page, 'flat', angle)
+  await moveHand(page, 'flat', angle, 0)
+}
+
+export async function pointAwayFromOptions(page: Page) {
+  const away = { x: 10, y: 120, shape: 'one' } as const
+  await sendPoint(page, away)
+  await page.waitForTimeout(RELEASE_MS)
+  await sendPoint(page, away)
 }
 
 export async function holdShape(page: Page, shape: NonNullable<LevelShape>, target?: Locator) {
@@ -57,20 +85,13 @@ export async function holdShape(page: Page, shape: NonNullable<LevelShape>, targ
   await sendPoint(page, { ...point, shape })
 }
 
-export async function closeHand(page: Page, pointing = true) {
-  const closedAt = await page.evaluate(() => performance.now())
-  await sendHand(page, { type: 'fist', closedAt, pointing })
+/** A quick pinch from the pointing hand: the only click. */
+export async function pinch(page: Page, pointing = true) {
+  const downAt = await page.evaluate(() => performance.now())
+  await sendHand(page, { type: 'pinchTap', downAt, pointing })
 }
 
-export const KNOB_LEGEND = '🤏⟳ Grab and turn the knob · ✊ Close to keep · 👎 Leave'
+/** A held thumbs down: the only way out by hand. */
+export const thumbsDown = (page: Page) => sendHand(page, { type: 'thumbsDown' })
 
-/** Pinches anywhere, then nudges sideways by option steps measured from where the pinch began. */
-export async function grabKnob(page: Page) {
-  const { width, height } = page.viewportSize()!
-  const nudge = (steps: number) => sendPoint(page, {
-    x: width / 2 + steps * NUDGE_STEP * width, y: height * 0.6, pinching: true,
-  })
-  await sendHand(page, { type: 'pointingPinchStart' })
-  await nudge(0)
-  return { nudge, release: () => sendHand(page, { type: 'pointingPinchEnd' }) }
-}
+export const OPTIONS_LEGEND = '🖐 Open your hand · ↻ Grab and turn to explore · 🤏 Pinch to keep · 👎 Thumbs down to leave'

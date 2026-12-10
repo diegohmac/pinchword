@@ -61,8 +61,8 @@ describe('finger and pose classification', () => {
 })
 
 describe('thumbs down', () => {
-  it('tells a thumbs down from an open hand and a fist', () => {
-    const [open, fist, down] = (['open', 'fist', 'thumbsDown'] as const).map(pose => makeHand({ pose }))
-    expect([open, fist, down].map(h => isThumbsDown(h!))).toEqual([false, false, true])
+  it('tells a thumbs down from an open hand, a pointing hand and a fist', () => {
+    const [open, point, fist, down] = (['open', 'point', 'fist', 'thumbsDown'] as const).map(pose => makeHand({ pose }))
+    expect([open, point, fist, down].map(hand => isThumbsDown(hand!))).toEqual([false, false, false, true])
   })
 })

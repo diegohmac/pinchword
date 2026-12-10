@@ -1,6 +1,7 @@
 // The model and WebAssembly are served locally. Frames and landmarks stay in the browser.
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision'
 import type { Hand, HandFrame } from './gestures.ts'
+import { CAMERA_HEIGHT, CAMERA_WIDTH } from './size.ts'
 
 type Delegate = 'GPU' | 'CPU'
 
@@ -13,8 +14,6 @@ type Callbacks = {
   onStatus: (status: TrackerStatus, detail?: string) => void
 }
 
-export const CAMERA_WIDTH = 640
-export const CAMERA_HEIGHT = 480
 /** Target for the 95th percentile of detection time. */
 export const FRAME_BUDGET_MS = 28
 

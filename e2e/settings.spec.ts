@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openHands, closeHand, pointAt } from './browseFixture.ts'
+import { openHands, pinch, pointAt, sendHand, sendPoint, thumbsDown } from './browseFixture.ts'
 
 test('settings pick the CLI, model, reasoning and speed, and every request carries them', async ({ page }) => {
   let fastChecks = 0
@@ -18,18 +18,19 @@ test('settings pick the CLI, model, reasoning and speed, and every request carri
   await hands.getByRole('button', { name: 'Settings' }).click()
   const panel = page.getByRole('dialog', { name: 'Model settings' })
   await expect(panel.getByRole('radio', { name: 'Claude CLI' })).toHaveAttribute('aria-checked', 'true')
-  await expect(panel.getByLabel('Model')).toHaveValue('claude-haiku-5-5')
+  const model = (name: string) => panel.getByRole('radiogroup', { name: 'Model', exact: true }).getByRole('radio', { name, exact: true })
+  await expect(model('Haiku 5.5')).toHaveAttribute('aria-checked', 'true')
   await expect(panel.getByRole('radio', { name: 'Low', exact: true })).toHaveAttribute('aria-checked', 'true')
   // Claude's Fast is greyed out: Haiku has none, and this account has it off.
   await expect(panel.getByRole('radio', { name: 'Fast' })).toBeDisabled()
-  await panel.getByLabel('Model').selectOption('claude-opus-5-5')
+  await model('Opus 5.5').click()
   await expect(panel.getByRole('radio', { name: 'Fast' })).toBeDisabled()
   expect(fastChecks).toBe(1)
   await page.screenshot({ path: 'test-results/shots/settings-claude.png' })
 
   await panel.getByRole('radio', { name: 'Codex CLI' }).click()
-  await expect(panel.getByLabel('Model')).toHaveValue('gpt-6.2-sol')
-  await panel.getByLabel('Model').selectOption('gpt-6-luna')
+  await expect(model('GPT 6.2 Sol')).toHaveAttribute('aria-checked', 'true')
+  await model('GPT 6 Luna').click()
   await panel.getByRole('radio', { name: 'High', exact: true }).click()
   await panel.getByRole('radio', { name: 'Fast' }).click()
   await page.screenshot({ path: 'test-results/shots/settings-codex.png' })
@@ -40,14 +41,76 @@ test('settings pick the CLI, model, reasoning and speed, and every request carri
 
   // Focusing a paragraph asks for versions with the chosen settings.
   await pointAt(page, page.locator('[data-unit="paragraph"]').filter({ hasText: 'One two three' }))
-  await closeHand(page)
+  await pinch(page)
   await expect.poll(() => bodies.length).toBeGreaterThan(0)
   expect(bodies[0]!.settings).toEqual({ cli: 'codex', model: 'gpt-6-luna', effort: 'high', fast: true })
 
   // Saved in this browser: a reload opens the camera mode with the saved script and settings.
   await page.reload()
   await hands.getByRole('button', { name: 'Settings' }).click()
-  await expect(panel.getByLabel('Model')).toHaveValue('gpt-6-luna')
+  await expect(model('GPT 6 Luna')).toHaveAttribute('aria-checked', 'true')
   await panel.getByRole('button', { name: 'Done' }).click()
   await expect(panel).toHaveCount(0)
+})
+
+test('the hand can use everything in the top bar and Settings', async ({ page }) => {
+  const requests: string[] = []
+  page.on('request', request => requests.push(new URL(request.url()).pathname))
+  await page.route('**/api/claude-fast', r => r.fulfill({ json: { available: false } }))
+  await openHands(page, 'One two three four five six seven eight nine ten.\n\nEleven twelve.')
+  const press = async (button: ReturnType<typeof page.getByRole>) => {
+    await pointAt(page, button)
+    await expect(button).toHaveAttribute('data-picked', '')
+    await pinch(page)
+  }
+
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await press(page.getByRole('button', { name: 'Copy text' }))
+  await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('Eleven twelve.')
+
+  await press(page.getByRole('button', { name: 'Settings' }))
+  const panel = page.getByRole('dialog', { name: 'Model settings' })
+  await expect(panel).toBeVisible()
+  await expect(page.locator('.hm-legend')).toHaveText('👉 Point · 🤏 Pinch to choose · 👎 Thumbs down to close')
+  const radio = (name: string) => panel.getByRole('radio', { name, exact: true })
+  for (const name of ['Sonnet 5.5', 'Medium', 'Codex CLI', 'GPT 6 Luna', 'Fast']) {
+    await press(radio(name))
+    await expect(radio(name)).toHaveAttribute('aria-checked', 'true')
+  }
+  // The ring stays on top of the panel.
+  const order = (selector: string) => page.locator(selector).evaluate(el => Number(getComputedStyle(el).zIndex))
+  expect(await order('.hm-pointer')).toBeGreaterThan(await order('.settings-panel'))
+  await page.screenshot({ path: 'test-results/shots/settings-hand.png' })
+
+  // Away from its buttons a pinch does nothing, and the text behind can't open.
+  await pointAt(page, page.locator('[data-unit="paragraph"]').filter({ hasText: 'One two three' }))
+  await pinch(page)
+  await expect(panel).toBeVisible()
+  await press(panel.getByRole('button', { name: 'Done' }))
+  await expect(panel).toHaveCount(0)
+
+  await press(page.getByRole('button', { name: 'Settings' }))
+  await expect(panel).toBeVisible()
+  await thumbsDown(page)
+  await expect(panel).toHaveCount(0)
+  await expect(page.getByText('Browsing paragraphs')).toBeVisible()
+  expect(requests).not.toContain('/api/variants')
+})
+
+test('a pinch and drag scrolls Settings when it is taller than the window, and buttons out of view stay out of reach', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 420 })
+  await openHands(page, 'One two three.')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  const panel = page.getByRole('dialog', { name: 'Model settings' })
+  const done = panel.getByRole('button', { name: 'Done' })
+  await expect(done).not.toBeInViewport()
+  const box = (await done.boundingBox())!
+  await sendPoint(page, { x: box.x + box.width / 2, y: Math.min(box.y, 415) })
+  await expect(done).not.toHaveAttribute('data-picked')
+  await sendHand(page, { type: 'pinchDragStart', downAt: 0 })
+  await sendHand(page, { type: 'pinchDragMove', x: 0.5, y: 0.75 })
+  await sendHand(page, { type: 'pinchDragMove', x: 0.5, y: 0.3 })
+  await sendHand(page, { type: 'pinchDragEnd' })
+  await expect(done).toBeInViewport({ ratio: 1 })
 })
