@@ -1,0 +1,57 @@
+// What the app's window can load: the built page, and answers to what it asks for. Nothing listens on the
+// network. Addresses start with app://gestiq, and only this app's own window understands them.
+import { readFile } from 'node:fs/promises'
+import { extname, join } from 'node:path'
+import { answer } from '../server/api.ts'
+
+export const ORIGIN = 'app://gestiq'
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.wasm': 'application/wasm',
+}
+
+/** The file behind an address, relative to the built page. Null for any name the build couldn't have made. */
+export function fileFor(path: string): string | null {
+  if (path === '/') return 'index.html'
+  return /^\/(assets|models|mediapipe-wasm)\/\w[\w.-]*$/.test(path) ? path.slice(1) : null
+}
+
+/**
+ * An answer as a stream that's still open while the CLI writes. Electron doesn't say when the page gives up
+ * on a request, but it does close the stream, and that's what stops the CLI. The status is sent before the
+ * answer is known, so a failure is told by the answer itself.
+ */
+function ask(request: Request, path: string, ready: Promise<unknown>): Response {
+  const cancel = new AbortController()
+  const type = request.headers.get('content-type')
+  const body = new ReadableStream<Uint8Array>({
+    async start(stream) {
+      const write = (text: string) => stream.enqueue(new TextEncoder().encode(text))
+      // Space before JSON means nothing, and it opens the stream right away.
+      write(' ')
+      const sent = request.text()
+      await ready
+      const reply = await answer({ method: request.method, path, type, body: () => sent }, cancel.signal, (message) => console.warn(message))
+      if (cancel.signal.aborted) return
+      write(JSON.stringify(reply.body))
+      stream.close()
+    },
+    cancel: () => cancel.abort(),
+  })
+  return new Response(body, { headers: { 'Content-Type': 'application/json' } })
+}
+
+/** Answers everything the window loads. Requests for versions wait for `ready`. */
+export const pageServer = (folder: string, ready: Promise<unknown>) => async (request: Request): Promise<Response> => {
+  const { host, pathname } = new URL(request.url)
+  if (host === 'gestiq' && pathname.startsWith('/api/')) return ask(request, pathname, ready)
+  const file = host === 'gestiq' && request.method === 'GET' ? fileFor(pathname) : null
+  const data = file && (await readFile(join(folder, file)).catch(() => null))
+  if (!file || !data) return new Response('Not found.', { status: 404 })
+  return new Response(new Uint8Array(data), {
+    headers: { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream', 'X-Content-Type-Options': 'nosniff' },
+  })
+}

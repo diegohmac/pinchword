@@ -7,18 +7,21 @@ import { loadDraft, replaceParagraph, saveDraft, type Draft } from './lib/doc.ts
 
 export function App() {
   // Model settings: the writer's own once they pick any, otherwise the server's defaults.
-  const [settings, setSettingsState] = useState<EngineSettings>(() => loadSettings() ?? DEFAULT_SETTINGS)
+  const [known, setKnown] = useState<EngineSettings | null>(loadSettings)
+  const settings = known ?? DEFAULT_SETTINGS
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [claudeFast, setClaudeFast] = useState<boolean | null>(null)
   // The page opens straight into the editor, with the text from last time if there is one.
   const [draft, setDraft] = useState<Draft>(() => loadDraft() ?? { text: '' })
 
   useEffect(() => {
-    if (!loadSettings()) void fetchDefaults().then(setSettingsState)
+    if (loadSettings()) return
+    // The writer may have picked their own by the time the answer is in.
+    void fetchDefaults().then((defaults) => loadSettings() || setKnown(defaults))
   }, [])
-  setRequestSettings(settings)
+  setRequestSettings(known)
   const changeSettings = useCallback((s: EngineSettings) => {
-    setSettingsState(s)
+    setKnown(s)
     saveSettings(s)
   }, [])
   const closeSettings = useCallback(() => setSettingsOpen(false), [])

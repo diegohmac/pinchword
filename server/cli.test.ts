@@ -58,12 +58,40 @@ describe('running a CLI', () => {
     expect(readFileSync(beat, 'utf8')).toBe(last)
   })
 
+  it('stops a helper that ignores the request to stop, also after the CLI itself is gone', async () => {
+    const beat = join(dir, 'stubborn')
+    // The helper keeps none of the CLI's output open, so nothing but the group says it's still there.
+    fake('claude', `(trap '' TERM; while true; do date +%s%N > '${beat}'; sleep 0.02; done) > /dev/null 2>&1 < /dev/null &`, 'wait')
+    const stop = new AbortController()
+    const asked = askCli('x', {}, { settings, signal: stop.signal })
+    while (!existsSync(beat)) await new Promise((r) => setTimeout(r, 10))
+    stop.abort()
+    await expect(asked).rejects.toThrow('Cancelled.')
+    await new Promise((r) => setTimeout(r, 50))
+    const last = readFileSync(beat, 'utf8')
+    await new Promise((r) => setTimeout(r, 150))
+    expect(readFileSync(beat, 'utf8')).toBe(last)
+  })
+
+  it('doesn’t wait forever for output something outside the group holds open', async () => {
+    // As on Windows, where a helper can't be found once the CLI that started it is gone.
+    fake('claude', `touch "$0.holding"`, `perl -e 'use POSIX; setsid; sleep 8' &`, 'wait')
+    const asked = askCli('x', {}, { settings })
+    while (!existsSync(join(dir, 'claude.holding'))) await new Promise((r) => setTimeout(r, 10))
+    await new Promise((r) => setTimeout(r, 200))
+    const started = Date.now()
+    void asked.catch(() => {})
+    await stopRuns()
+    expect(Date.now() - started).toBeLessThan(4_000)
+    await expect(asked).rejects.toThrow('Cancelled.')
+  })
+
   it('stops a check no request is waiting for when Gestiq stops', async () => {
     const left = join(dir, 'left')
     fake('claude', `touch '${left}.started'`, 'sleep 0.6', `touch '${left}.finished'`)
     const asked = claudeFastAvailable()
     while (!existsSync(`${left}.started`)) await new Promise((r) => setTimeout(r, 10))
-    stopRuns()
+    await stopRuns()
     expect(await asked).toBe(false)
     await new Promise((r) => setTimeout(r, 700))
     expect(existsSync(`${left}.finished`)).toBe(false)
@@ -113,8 +141,20 @@ describe('what surrounds a run', () => {
     const folder = join(dir, 'npm')
     mkdirSync(folder)
     writeFileSync(join(folder, 'codex.cmd'), shim)
-    expect(resolveCli('codex', { Path: folder }, 'win32')).toEqual({
-      file: process.execPath, before: [join(folder, 'node_modules', '@openai', 'codex', 'bin', 'codex.js')],
+    // What an old install left behind doesn't hide a working one.
+    const native = join(dir, 'native')
+    mkdirSync(native)
+    writeFileSync(join(native, 'codex.exe'), '')
+    expect(resolveCli('codex', { Path: `${folder};${native}` }, 'win32')).toEqual({ file: join(native, 'codex.exe'), before: [] })
+    mkdirSync(join(folder, 'node_modules/@openai/codex/bin'), { recursive: true })
+    writeFileSync(join(folder, 'node_modules/@openai/codex/bin/codex.js'), '')
+    // The script needs Node.js: the one next to it, or any on the PATH. Never the app itself.
+    expect(resolveCli('codex', { Path: folder }, 'win32')).toBeNull()
+    const nodes = join(dir, 'nodejs')
+    mkdirSync(nodes)
+    writeFileSync(join(nodes, 'node.exe'), '')
+    expect(resolveCli('codex', { Path: `${folder};${nodes}` }, 'win32')).toEqual({
+      file: join(nodes, 'node.exe'), before: [join(folder, 'node_modules', '@openai', 'codex', 'bin', 'codex.js')],
     })
   })
 })

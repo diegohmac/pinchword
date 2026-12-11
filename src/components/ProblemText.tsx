@@ -5,8 +5,6 @@ export function ProblemText({ problem, cli }: { problem: Problem; cli: Cli }) {
   const name = CLI_NAMES[cli]
   const other = CLI_NAMES[cli === 'claude' ? 'codex' : 'claude']
   switch (problem) {
-    case 'stopped':
-      return 'Gestiq isn’t running. Double click its icon, then try again. Your text is unchanged.'
     case 'signIn':
       return <>{name} needs you to sign in. Run <code>{SIGN_IN_COMMANDS[cli]}</code> in a terminal, then try again.</>
     case 'cliMissing':

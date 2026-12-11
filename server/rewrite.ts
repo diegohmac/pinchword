@@ -2,7 +2,7 @@
 // on what comes back. server/cli.ts runs the CLI.
 import { wordCount } from '../src/lib/doc.ts'
 import { DEFAULT_SETTINGS, MODELS, type Cli, type EngineSettings } from '../src/lib/engines.ts'
-import { askCli, type RunOptions } from './cli.ts'
+import { askCli, resolveCli, type RunOptions } from './cli.ts'
 
 export type Direction = 'shorter' | 'longer'
 export type Target = { stop: 1 | 2 | 3; words: number }
@@ -63,11 +63,12 @@ const TONE_SCHEMA = {
 const MAX_CHARS = 20_000
 
 /**
- * Settings used when the page sends none. REWRITE_CLI and REWRITE_MODEL can change them,
- * but only to values from the allowlist in src/lib/engines.ts.
+ * Settings used until the writer picks their own: Claude Code, or Codex when it's the only one installed.
+ * REWRITE_CLI and REWRITE_MODEL can change them, but only to values from the allowlist in src/lib/engines.ts.
  */
 export function defaultSettings(env: NodeJS.ProcessEnv = process.env): EngineSettings {
-  const cli: Cli = env.REWRITE_CLI === 'codex' ? 'codex' : 'claude'
+  const onlyCodex = env.REWRITE_CLI !== 'claude' && !resolveCli('claude', env) && resolveCli('codex', env) !== null
+  const cli: Cli = env.REWRITE_CLI === 'codex' || onlyCodex ? 'codex' : 'claude'
   const models = MODELS[cli]
   const model = models.find((m) => m.id === env.REWRITE_MODEL) ?? (cli === 'claude' ? models.find((m) => m.id === DEFAULT_SETTINGS.model) : undefined) ?? models[0]!
   return { cli, model: model.id, effort: DEFAULT_SETTINGS.effort, fast: false }

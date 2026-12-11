@@ -18,6 +18,10 @@ import { useButtons } from './useButtons.ts'
 import { useHandsCamera } from './useHandsCamera.ts'
 import { useFocus } from './useFocus.ts'
 
+const CAMERA_BLOCKED = `Camera access is blocked. ${/Mac/.test(navigator.userAgent)
+  ? 'Open System Settings, Privacy & Security, Camera and allow Gestiq.'
+  : 'Open Settings, Privacy & security, Camera and let desktop apps use your camera.'} Then open Gestiq again.`
+
 type Props = {
   draft: Draft
   provider: Cli
@@ -187,7 +191,7 @@ export function HandsMode({ draft, provider, onChange, onKeep, onOpenSettings, o
         {cameraOn && (cam === 'blocked' || cam === 'error' || (cam === 'on' && noHands)) && (
           <div className="hm-status" role="status">
             {cam === 'blocked'
-              ? 'Camera access is blocked. Allow it in your browser’s site settings, then turn on the camera again.'
+              ? CAMERA_BLOCKED
               : cam === 'error'
                 ? 'Couldn’t start hand tracking. Turn the camera off and on to try again.'
                 : 'Can’t see your hands. Move into better light or step back a little.'}
@@ -207,7 +211,7 @@ export function HandsMode({ draft, provider, onChange, onKeep, onOpenSettings, o
       {camera === 'card' && (
         <div className="hm-explain" role="region" aria-label="Edit with your hands">
           <b>Edit with your hands</b>
-          <p>Your camera turns on so this page can follow your hands. Video is processed in this browser and never uploaded or saved.</p>
+          <p>Your camera turns on so Gestiq can follow your hands. Video is processed on this computer and never uploaded or saved.</p>
           <div className="hm-actions">
             <button className="hm-btn primary" onClick={turnOnCamera}>
               Turn on camera

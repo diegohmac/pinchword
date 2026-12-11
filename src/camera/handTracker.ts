@@ -1,4 +1,4 @@
-// The model and WebAssembly are served locally. Frames and landmarks stay in the browser.
+// The model and WebAssembly are served locally. Frames and landmarks stay in the page.
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision'
 import type { Hand, HandFrame } from './gestures.ts'
 import { CAMERA_HEIGHT, CAMERA_WIDTH } from './size.ts'

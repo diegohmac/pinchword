@@ -6,9 +6,10 @@ import { checkSettings, DEFAULT_SETTINGS, PROBLEMS, type Cli, type EngineSetting
 
 export type Provider = Cli
 
-// The settings every request is sent with. The app sets them from Settings.
+// The settings every request is sent with. Null until it's known which CLI is installed, and then the
+// request goes without any, so whoever answers it picks the one that's there.
 let active: EngineSettings | null = null
-export function setRequestSettings(s: EngineSettings) {
+export function setRequestSettings(s: EngineSettings | null) {
   active = s
 }
 
@@ -24,20 +25,22 @@ export class RewriteError extends Error {
 }
 
 async function ask<T>(path: string, body: object, key: string, signal: AbortSignal): Promise<T[]> {
-  const settings = active ?? DEFAULT_SETTINGS
+  const settings = active
+  // Asked only after a failure, when the installed CLI is known.
+  const cli = () => (settings ?? active ?? DEFAULT_SETTINGS).cli
   const res = await fetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...body, settings }),
+    body: JSON.stringify(settings ? { ...body, settings } : body),
     signal,
   }).catch((e: unknown) => {
-    // Nothing answered at all, so Gestiq itself has stopped.
-    throw signal.aborted ? e : new RewriteError('stopped', settings.cli, String(e))
+    throw signal.aborted ? e : new RewriteError('failed', cli(), String(e))
   })
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>
+  signal.throwIfAborted()
   if (res.ok && Array.isArray(data[key])) return data[key] as T[]
   const problem = PROBLEMS.find((p) => p === data.problem) ?? 'failed'
-  throw new RewriteError(problem, settings.cli, typeof data.error === 'string' ? data.error : `HTTP ${res.status}`)
+  throw new RewriteError(problem, cli(), typeof data.error === 'string' ? data.error : `HTTP ${res.status}`)
 }
 
 /** The server's default settings, used until the writer picks their own. */
@@ -51,7 +54,7 @@ export async function fetchDefaults(): Promise<EngineSettings> {
   }
 }
 
-/** Whether Claude's fast mode is on for this account. Asked once per server run. */
+/** Whether Claude's fast mode is on for this account. Asked once each time Gestiq runs. */
 export async function fetchClaudeFast(): Promise<boolean> {
   try {
     const res = await fetch('/api/claude-fast', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })

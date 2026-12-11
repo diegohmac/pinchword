@@ -5,8 +5,8 @@ export type Cli = 'claude' | 'codex'
 export const CLI_NAMES: Record<Cli, string> = { claude: 'Claude Code', codex: 'Codex' }
 export const SIGN_IN_COMMANDS: Record<Cli, string> = { claude: 'claude auth login', codex: 'codex login' }
 
-/** Why there are no versions. `stopped` is the page's own: nothing answered at all. */
-export const PROBLEMS = ['signIn', 'cliMissing', 'limit', 'failed', 'stopped'] as const
+/** Why there are no versions. */
+export const PROBLEMS = ['signIn', 'cliMissing', 'limit', 'failed'] as const
 export type Problem = (typeof PROBLEMS)[number]
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 export type EngineSettings = { cli: Cli; model: string; effort: Effort; fast: boolean }
@@ -79,6 +79,6 @@ export function saveSettings(s: EngineSettings) {
   try {
     localStorage.setItem(KEY, JSON.stringify(s))
   } catch {
-    // Private windows can refuse storage; the settings then last until reload.
+    // Without storage, the settings last until the window closes.
   }
 }

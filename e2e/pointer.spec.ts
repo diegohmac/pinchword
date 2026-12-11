@@ -543,7 +543,7 @@ test('each failure says what to do about it', async ({ page }) => {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/settings' || path === '/api/claude-fast') return route.fulfill({ json: {} })
     calls.push(path)
-    return problem === 'stopped' ? route.abort('connectionrefused') : route.fulfill({ status: 502, json: { error: 'no', problem } })
+    return route.fulfill({ status: 502, json: { error: 'no', problem } })
   })
   await openHands(page, SCRIPT)
   const card = page.getByRole('alert')
@@ -551,7 +551,7 @@ test('each failure says what to do about it', async ({ page }) => {
     signIn: 'Claude Code needs you to sign in. Run claude auth login in a terminal, then try again.',
     cliMissing: 'Gestiq couldn’t find Claude Code. Install it, or pick Codex in Settings.',
     limit: 'You’ve reached your Claude Code usage limit. Try again after it resets, or pick Codex in Settings.',
-    stopped: 'Gestiq isn’t running. Double click its icon, then try again. Your text is unchanged.',
+    failed: 'Claude Code couldn’t write usable versions. Try again. Your text is unchanged.',
   }
   for (const [name, text] of Object.entries(expected)) {
     problem = name

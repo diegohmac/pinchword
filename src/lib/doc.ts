@@ -1,4 +1,4 @@
-// The writer's text, kept exactly as typed and saved in this browser only. Paragraphs are read
+// The writer's text, kept exactly as typed and saved on this computer only. Paragraphs are read
 // from it on the fly: runs of non-blank lines, separated by one or more blank lines.
 
 export type Paragraph = { id: string; text: string; start: number }

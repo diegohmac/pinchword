@@ -58,7 +58,7 @@ export function SettingsPanel({ settings, claudeFast, onChange, onClose }: Props
       </div>
       <div className="row">
         <span className="lbl">Model</span>
-        {/* Buttons, not a menu: a hand can't open the browser's own menus. */}
+        {/* Buttons, not a menu: a hand can't open the system's own menus. */}
         {seg(settings.model, MODELS[settings.cli], (model) => set({ model }), 'Model')}
       </div>
       <div className="row">
@@ -81,7 +81,7 @@ export function SettingsPanel({ settings, claudeFast, onChange, onClose }: Props
       </div>
       <p className="hint">{DATA_NOTE[settings.cli]}</p>
       <div className="foot">
-        <p className="hint">Saved in this browser. Used from the next request.</p>
+        <p className="hint">Saved on this computer. Used from the next request.</p>
         <button className="btn primary" onClick={onClose}>
           Done
         </button>

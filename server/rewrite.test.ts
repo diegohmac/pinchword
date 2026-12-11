@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   buildPrompt, buildTonePrompt, buildWordsPrompt, parseRequest, parseToneRequest, parseWordsRequest,
@@ -230,5 +233,14 @@ describe('defaultSettings', () => {
     expect(defaultSettings({ REWRITE_CLI: 'codex', REWRITE_MODEL: 'gpt-6-luna' }).model).toBe('gpt-6-luna')
     expect(defaultSettings({ REWRITE_MODEL: '--dangerous' }).model).toBe('claude-haiku-5-5')
     expect(defaultSettings({ REWRITE_CLI: 'rm -rf' }).cli).toBe('claude')
+  })
+  it('starts with Codex when it’s the only one installed', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gestiq-path-'))
+    writeFileSync(join(dir, process.platform === 'win32' ? 'codex.exe' : 'codex'), '')
+    expect(defaultSettings({ PATH: dir }).cli).toBe('codex')
+    expect(defaultSettings({ PATH: dir, REWRITE_CLI: 'claude' }).cli).toBe('claude')
+    writeFileSync(join(dir, process.platform === 'win32' ? 'claude.exe' : 'claude'), '')
+    expect(defaultSettings({ PATH: dir }).cli).toBe('claude')
+    rmSync(dir, { recursive: true })
   })
 })

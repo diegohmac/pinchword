@@ -13,8 +13,13 @@ export type RunOptions = { settings: EngineSettings; signal?: AbortSignal; timeo
 const KILL_MS = 2_000
 /** How to stop each CLI that's running now. */
 const running = new Set<() => void>()
-/** Stops every CLI, also one no request is waiting for. */
-export const stopRuns = () => running.forEach((stop) => stop())
+const folders = new Set<Promise<unknown>>()
+export const anyRuns = () => folders.size > 0
+/** Stops every CLI, also one no request is waiting for. Settles once they and their folders are gone. */
+export async function stopRuns() {
+  running.forEach((stop) => stop())
+  await Promise.allSettled(folders)
+}
 
 /**
  * A failure the writer can do something about, or plain `failed`. The message is for the terminal. A failed
@@ -51,7 +56,8 @@ const failure = (cli: Cli, problem: Problem, said: string) =>
 /** The file to run, plus what goes before its arguments. Null when the CLI isn't installed. */
 export function resolveCli(cli: Cli, env: Env = process.env, platform = process.platform): { file: string; before: string[] } | null {
   const path = Object.entries(env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? ''
-  for (const folder of path.split(platform === 'win32' ? ';' : delimiter).filter(Boolean)) {
+  const places = path.split(platform === 'win32' ? ';' : delimiter).filter(Boolean)
+  for (const folder of places) {
     const file = join(folder, platform === 'win32' ? `${cli}.exe` : cli)
     if (existsSync(file)) return { file, before: [] }
     if (platform !== 'win32') continue
@@ -61,7 +67,12 @@ export function resolveCli(cli: Cli, env: Env = process.env, platform = process.
     const target = shimTarget(readFileSync(shim, 'utf8'))
     if (!target) continue
     const script = join(folder, ...target.split('\\'))
-    return target.endsWith('.exe') ? { file: script, before: [] } : { file: process.execPath, before: [script] }
+    // An old npm install can leave its .cmd behind. A working one may come later.
+    if (!existsSync(script)) continue
+    if (target.endsWith('.exe')) return { file: script, before: [] }
+    // A script needs Node.js, which the app itself can't stand in for. npm looks next to the file first too.
+    const node = [folder, ...places].map((place) => join(place, 'node.exe')).find((file) => existsSync(file))
+    if (node) return { file: node, before: [script] }
   }
   return null
 }
@@ -73,7 +84,7 @@ export function shimTarget(shim: string): string | null {
 }
 
 /**
- * The environment without what an agent session leaves behind. Gestiq can be started by Claude Code or
+ * The environment without what an agent session leaves behind. Gestiq can be started from Claude Code or
  * Codex, and a new run must not think it's part of that session.
  */
 export function cleanEnv(env: Env = process.env): Env {
@@ -109,7 +120,13 @@ function run(cli: Cli, args: string[], input: string, cwd: string, signal?: Abor
       if (stopped) return
       stopped = why
       kill('SIGTERM')
-      force = setTimeout(() => kill('SIGKILL'), KILL_MS)
+      force = setTimeout(() => {
+        kill('SIGKILL')
+        // On Windows a helper can outlive the CLI and hold its output open, which would keep this run waiting forever.
+        child.kill('SIGKILL')
+        child.stdout.destroy()
+        child.stderr.destroy()
+      }, KILL_MS)
     }
     const abort = () => stop(new Error('Cancelled.'))
     const timer = setTimeout(() => stop(new CliProblem('failed', 'The model took too long.')), timeoutMs)
@@ -132,7 +149,11 @@ function run(cli: Cli, args: string[], input: string, cwd: string, signal?: Abor
     })
     child.on('close', (code) => {
       done()
-      if (stopped) return reject(stopped)
+      if (stopped) {
+        // The CLI is gone, but something it started may have ignored the polite request.
+        if (!windows) kill('SIGKILL')
+        return reject(stopped)
+      }
       // Both CLIs say why they failed on stdout, so an exit code alone only matters when it's empty.
       if (code !== 0 && !out.trim()) return reject(failure(cli, SIGN_IN.test(err) ? 'signIn' : 'failed', `exited with code ${code}: ${err}`))
       resolve(out)
@@ -211,13 +232,14 @@ export function codexArgs({ model, effort, fast }: EngineSettings, schemaPath: s
   ]
 }
 
-async function inEmptyFolder<T>(work: (dir: string) => Promise<T>): Promise<T> {
+function inEmptyFolder<T>(work: (dir: string) => Promise<T>): Promise<T> {
   const dir = mkdtempSync(join(tmpdir(), 'gestiq-'))
-  try {
-    return await work(dir)
-  } finally {
+  const done = work(dir).finally(() => {
+    folders.delete(done)
     rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
-  }
+  })
+  folders.add(done)
+  return done
 }
 
 /** Asks the CLI once and returns the JSON it replied with. */
@@ -234,7 +256,7 @@ let fastProbe: Promise<boolean> | null = null
 
 /**
  * Whether Claude's fast mode is on for this account: one tiny request with no text of the writer's in it,
- * asked once per server run. Turning on extra usage later needs Gestiq to start again.
+ * asked once each time Gestiq runs. Turning on extra usage later needs Gestiq to start again.
  */
 export function claudeFastAvailable(): Promise<boolean> {
   fastProbe ??= inEmptyFolder(async (dir) => {

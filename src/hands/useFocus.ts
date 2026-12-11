@@ -93,7 +93,7 @@ export function useFocus(
         void Promise.allSettled([ask('shorter'), ask('longer')]).then(([s, l]) => {
           const shorter = s.status === 'fulfilled' ? s.value : []
           const longer = l.status === 'fulfilled' ? l.value : []
-          // The reason also shows in the dev server's terminal, as a [rewrite] line.
+          // The reason is also in the terminal Gestiq was started from, as a [rewrite] line.
           if (s.status === 'rejected') console.warn('[hands] no shorter versions:', s.reason)
           if (l.status === 'rejected') console.warn('[hands] no longer versions:', l.reason)
           if (!shorter.length && !longer.length) return fail(s.status === 'rejected' ? s.reason : l.status === 'rejected' ? l.reason : 'no versions')

@@ -45,12 +45,41 @@ test('settings pick the CLI, model, reasoning and speed, and every request carri
   await expect.poll(() => bodies.length).toBeGreaterThan(0)
   expect(bodies[0]!.settings).toEqual({ cli: 'codex', model: 'gpt-6-luna', effort: 'high', fast: true })
 
-  // Saved in this browser: a reload opens the camera mode with the saved script and settings.
+  // Saved on this computer: a reload opens the camera mode with the saved script and settings.
   await page.reload()
   await hands.getByRole('button', { name: 'Settings' }).click()
   await expect(model('GPT 6 Luna')).toHaveAttribute('aria-checked', 'true')
   await panel.getByRole('button', { name: 'Done' }).click()
   await expect(panel).toHaveCount(0)
+})
+
+test('a request made before it’s known which CLI is installed leaves the choice to the app', async ({ page }) => {
+  let found = () => {}
+  const looking = new Promise<void>((resolve) => (found = resolve))
+  await page.route('**/api/settings', async (r) => {
+    await looking
+    await r.fulfill({ json: { defaults: { cli: 'codex', model: 'gpt-6.2-sol', effort: 'low', fast: false } } })
+  })
+  const bodies: { settings?: { cli: string } }[] = []
+  await page.route('**/api/variants', (r) => {
+    bodies.push(r.request().postDataJSON())
+    return r.fulfill({ json: { variants: ['a b', 'a', 'b'].map((text, i) => ({ stop: i + 1, text })) } })
+  })
+  await openHands(page, 'One two three four five six seven eight nine ten.')
+  const ask = async () => {
+    const before = bodies.length
+    await pointAt(page, page.locator('[data-unit="paragraph"]').first())
+    await pinch(page)
+    await expect.poll(() => bodies.length).toBe(before + 2)
+    await page.keyboard.press('Escape')
+    return bodies.slice(before).map((b) => b.settings?.cli)
+  }
+  expect(await ask()).toEqual([undefined, undefined])
+  found()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(page.getByRole('radio', { name: 'Codex' })).toHaveAttribute('aria-checked', 'true')
+  await page.getByRole('button', { name: 'Done' }).click()
+  expect(await ask()).toEqual(['codex', 'codex'])
 })
 
 test('the hand can use everything in the top bar and Settings', async ({ page }) => {
