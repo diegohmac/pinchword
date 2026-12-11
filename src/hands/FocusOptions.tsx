@@ -4,12 +4,14 @@ import { wordCount } from '../lib/doc.ts'
 import { Dial } from './dial.ts'
 import { isOriginal, optionOrder, replacementFor, TONE_LABELS, type Focus, type Kind } from './focusModel.ts'
 import type { HandPoint } from './pointer.ts'
+import { pinchApart, PINCH_TOGETHER } from './shapes.ts'
 
 /** Turning a hand that grabbed like a dial steps through the options. Where it is on the screen doesn't matter. */
 export function useOptionDial(focus: Focus | null, focusRef: RefObject<Focus | null>, preview: (selection: number | null) => void) {
   const dial = useRef(new Dial())
   const [grabbed, setGrabbed] = useState(false)
   const held = useRef<number | null>(null)
+  const steppedAt = useRef(-Infinity)
   const request = focus?.requestId
   const status = focus?.status
   useLayoutEffect(() => {
@@ -31,14 +33,19 @@ export function useOptionDial(focus: Focus | null, focusRef: RefObject<Focus | n
       held.current = selection
       preview(selection)
     },
+    /** Whether the dial moved to another option since `t`. Letting go of it can look like a pinch, but then it isn't one. */
+    steppedSince: (t: number) => steppedAt.current >= t,
     /** Returns how far the dial has turned in degrees, or null while the hand isn't holding it. */
     point(event: HandPoint): number | null {
       const current = focusRef.current
       if (!current || current.requestId !== request || current.status !== status || current.status !== 'ready') return null
-      const step = event.hand ? dial.current.update(event.hand, event.t, event.pinching) : 0
+      // A hand round a small dial touches the thumb with every finger too, so only a pinch with the index stops the turn.
+      const frozen = event.pinching && !!event.hand && pinchApart(event.hand) >= PINCH_TOGETHER
+      const step = event.hand ? dial.current.update(event.hand, event.t, frozen) : 0
       const { turned } = dial.current
       setGrabbed(turned !== null)
       if (!step) return turned
+      steppedAt.current = event.t
       const options = optionOrder(current)
       const next = options[Math.min(options.length - 1, Math.max(0, options.indexOf(current.sel) + step))]!
       held.current = next

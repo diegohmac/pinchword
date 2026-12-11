@@ -8,6 +8,8 @@ type TopBarProps = {
   browseKind: Kind
   /** Whether the camera is following the hands, so browsing is on. */
   cameraOn: boolean
+  /** The camera was turned on but can't run. The corner says why. */
+  cameraBroken: boolean
   words: number
   text: string
   /** Shown after the camera card was put off with Not now. */
@@ -27,7 +29,7 @@ function CopyText({ text }: { text: string }) {
   return <button className="hm-exit" onClick={() => void copy()} aria-live="polite">{said ?? 'Copy text'}</button>
 }
 
-export function TopBar({ focus, browseKind, cameraOn, words, text, onTurnOnCamera, onOpenSettings }: TopBarProps) {
+export function TopBar({ focus, browseKind, cameraOn, cameraBroken, words, text, onTurnOnCamera, onOpenSettings }: TopBarProps) {
   const label = (() => {
     if (!focus) return <b>{cameraOn ? `Browsing ${UNIT_PLURAL[browseKind]}` : 'Gestiq'}</b>
     const original = focus.source.slice(focus.unit.range.start, focus.unit.range.end)
@@ -56,7 +58,7 @@ export function TopBar({ focus, browseKind, cameraOn, words, text, onTurnOnCamer
       <div className="hm-label">{label}</div>
       <div className="hm-right">
         <span>{words === 1 ? '1 word' : `${words} words`}</span>
-        {cameraOn && <span className="hm-camera-on">Camera on</span>}
+        {cameraOn && !cameraBroken && <span className="hm-camera-on">Camera on</span>}
         {onTurnOnCamera && (
           <button className="hm-exit" onClick={onTurnOnCamera}>
             Turn on camera

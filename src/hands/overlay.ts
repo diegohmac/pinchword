@@ -1,10 +1,14 @@
 import type { RefObject } from 'react'
 import type { HandFrame } from '../camera/gestures.ts'
 
-const BONES: [number, number][] = [
+/** Which of the tracker's 21 points are joined. */
+export const BONES: [number, number][] = [
   [0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12],
   [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17],
 ]
+
+/** The tips of every finger but the index, which gets its own colour. */
+export const TIPS = [4, 12, 16, 20]
 
 export function drawOverlay(
   frame: HandFrame,
@@ -46,7 +50,7 @@ export function drawOverlay(
     }
     ctx.stroke()
     ctx.fillStyle = `color-mix(in srgb, ${ink} 85%, transparent)`
-    for (const i of [4, 12, 16, 20]) {
+    for (const i of TIPS) {
       const p = pts[i]
       if (!p) continue
       ctx.beginPath()

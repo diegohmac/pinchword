@@ -1,13 +1,13 @@
 import { distance, matchHands, type Hand, type HandFrame } from '../camera/gestures.ts'
 import { CAMERA_ASPECT } from '../camera/size.ts'
 import { OneEuro } from './oneEuro.ts'
-import { levelShape, pinchApart, pinchProgress, pinchRatio, PINCH_TOGETHER, PINCH_UP_RATIO, type LevelShape } from './shapes.ts'
+import { levelShape, pinchClosing, pinchProgress, type LevelShape } from './shapes.ts'
 
 export type Point = { x: number; y: number }
 export type ViewportPoint = Point & { t: number }
 /** Where the knuckles really are, unfiltered and past the screen edges too. `size` is the palm length in the same units. */
 export type HandMotion = Point & { size: number }
-/** `pinch` runs from 0 (thumb and index apart) to 1 (touching), for the ring's feedback. `hand` is what the dial reads. */
+/** `pinch` runs from 0 (thumb and fingers apart) to 1 (touching), for the ring's feedback. `hand` is what the dial reads. */
 export type HandPoint = ViewportPoint & { shape: LevelShape; pinching: boolean; pinch: number; hand?: Hand }
 export type PointerEvent = ({ type: 'point' } & HandPoint) | { type: 'lost'; t: number }
 
@@ -108,7 +108,7 @@ export class HandPointer {
     return [{
       type: 'point', x: this.x.update(x, t), y: this.y.update(y, t), t,
       shape: levelShape(owner.hand),
-      pinching: (pinchRatio(owner.hand) ?? Infinity) < PINCH_UP_RATIO && pinchApart(owner.hand) >= PINCH_TOGETHER,
+      pinching: pinchClosing(owner.hand),
       pinch: pinchProgress(owner.hand),
       hand: owner.hand,
     }]

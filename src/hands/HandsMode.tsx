@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { DATA_NOTE } from '../lib/dataNote.ts'
 import { paragraphsOf, wordCount, type Draft } from '../lib/doc.ts'
 import type { Cli } from '../lib/engines.ts'
+import { EXAMPLE } from '../lib/example.ts'
 import { EditText, type Caret } from './EditText.tsx'
 import { useDevHandsRecording } from './devHooks.ts'
 import { previewFor } from './focusModel.ts'
 import { FocusOptions, useOptionDial } from './FocusOptions.tsx'
 import { FocusText } from './FocusText.tsx'
+import { HandBox } from './HandBox.tsx'
 import { Legend } from './Legend.tsx'
 import { toScreen, type HandPoint } from './pointer.ts'
 import { PointerDot } from './PointerDot.tsx'
@@ -17,10 +18,6 @@ import { useBrowse } from './useBrowse.ts'
 import { useButtons } from './useButtons.ts'
 import { useHandsCamera } from './useHandsCamera.ts'
 import { useFocus } from './useFocus.ts'
-
-const CAMERA_BLOCKED = `Camera access is blocked. ${/Mac/.test(navigator.userAgent)
-  ? 'Open System Settings, Privacy & Security, Camera and allow Gestiq.'
-  : 'Open Settings, Privacy & security, Camera and let desktop apps use your camera.'} Then open Gestiq again.`
 
 type Props = {
   draft: Draft
@@ -87,6 +84,7 @@ export function HandsMode({ draft, provider, onChange, onKeep, onOpenSettings, o
       case 'pinchTap': {
         // Only the pointing hand clicks, so the other hand can talk freely.
         if (!ev.pointing) return
+        if (f && ev.gathered && options.steppedSince(ev.downAt)) return
         const button = buttons.current()
         const option = button?.dataset.option
         if (button && option === undefined) return button.click()
@@ -133,14 +131,18 @@ export function HandsMode({ draft, provider, onChange, onKeep, onOpenSettings, o
       // The dial stays where the hand grabbed it, since turning a hand also moves it.
       else dot.style.transform = `translate3d(${event.x}px, ${event.y}px, 0) translate(-50%, -50%)`
     }
-    if (turned !== null) return buttons.lost()
+    if (turned !== null) {
+      // Until it turns, this can still be the start of a pinch, so the button under the hand stays lit.
+      if (options.steppedSince(event.t)) buttons.lost()
+      return
+    }
     const onButton = buttons.point(event, panel ?? screenRef.current ?? document)
     if (panel || focusRef.current) return
     if (!onButton) browse.point(event)
     // Only what's lit can open, so the text lets go while the hand is on a button.
     else if (!event.pinching) browse.lost()
   }
-  const { cam, noHands, videoRef, canvasRef } = useHandsCamera({ enabled: cameraOn, onHand: handle, onPoint: handlePoint })
+  const { cam, hand, retry, videoRef, canvasRef } = useHandsCamera({ enabled: cameraOn, onHand: handle, onPoint: handlePoint })
 
   useEffect(() => abortRequest, [abortRequest])
 
@@ -159,6 +161,12 @@ export function HandsMode({ draft, provider, onChange, onKeep, onOpenSettings, o
 
   const recording = useDevHandsRecording(settingsOpenRef)
 
+  const fillExample = () => {
+    onChange(EXAMPLE)
+    // The button goes away, so the cursor goes back to the text.
+    textRef.current?.querySelector('textarea')?.focus({ preventScroll: true })
+  }
+
   // ---- render ---------------------------------------------------------------
   const previewText = focus ? previewFor(focus, focus.sel) : null
   const words = wordCount(focus ? paragraphs.map((p) => (p.id === focus.unit.pid ? previewText! : p.text)).join('\n\n') : draft.text)
@@ -169,6 +177,7 @@ export function HandsMode({ draft, provider, onChange, onKeep, onOpenSettings, o
         focus={focus}
         browseKind={browseKind}
         cameraOn={cameraOn}
+        cameraBroken={cam === 'blocked' || cam === 'error'}
         words={words}
         text={draft.text}
         onTurnOnCamera={camera === 'off' ? turnOnCamera : null}
@@ -185,25 +194,12 @@ export function HandsMode({ draft, provider, onChange, onKeep, onOpenSettings, o
           <>
             <EditText text={draft.text} paragraphs={paragraphs} segments={browse.segments} level={browseKind}
               picked={browse.picked} onChange={onChange} caretRef={caretRef} />
-            {!draft.text.trim() && <p className="hm-empty-note">{DATA_NOTE[provider]}</p>}
+            {!draft.text.trim() && <button className="hm-chip hm-example" onClick={fillExample}>Try an example</button>}
           </>
-        )}
-        {cameraOn && (cam === 'blocked' || cam === 'error' || (cam === 'on' && noHands)) && (
-          <div className="hm-status" role="status">
-            {cam === 'blocked'
-              ? CAMERA_BLOCKED
-              : cam === 'error'
-                ? 'Couldn’t start hand tracking. Turn the camera off and on to try again.'
-                : 'Can’t see your hands. Move into better light or step back a little.'}
-          </div>
         )}
       </div>
 
-      {/* The tracked hand, drawn small without the camera image, so the writer can tell which shape it reads. */}
-      <div className="hm-peek" hidden={!cameraOn} aria-hidden="true">
-        <video ref={videoRef} className="hm-video" muted playsInline />
-        <canvas ref={canvasRef} className="hm-canvas" />
-      </div>
+      <HandBox on={cameraOn} cam={cam} hand={hand} videoRef={videoRef} canvasRef={canvasRef} retry={retry} />
       {cameraOn && <PointerDot ref={dotRef} />}
       {cameraOn && <Legend focus={focus} browseKind={browseKind} settingsOpen={settingsOpen} grabbed={options.grabbed} />}
       {children}
@@ -211,7 +207,8 @@ export function HandsMode({ draft, provider, onChange, onKeep, onOpenSettings, o
       {camera === 'card' && (
         <div className="hm-explain" role="region" aria-label="Edit with your hands">
           <b>Edit with your hands</b>
-          <p>Your camera turns on so Gestiq can follow your hands. Video is processed on this computer and never uploaded or saved.</p>
+          <p>Your camera turns on so Gestiq can follow your hands. Video never leaves this computer.</p>
+          <p>When you open a word, sentence or paragraph, your text goes to {provider === 'claude' ? 'Claude' : 'Codex'} to write the versions.</p>
           <div className="hm-actions">
             <button className="hm-btn primary" onClick={turnOnCamera}>
               Turn on camera

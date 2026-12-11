@@ -112,7 +112,7 @@ export function useBrowse(paragraphs: readonly Paragraph[], active: boolean, tex
       return
     }
     pendingPoint.current = null
-    // While thumb and index close, the pick holds, so the click opens what glowed before it.
+    // While thumb and fingers close, the pick holds, so the click opens what glowed before it.
     if (measuredLevel.current === level) updatePick(event.pinching ? { ...event, shape: null } : event)
   }
 

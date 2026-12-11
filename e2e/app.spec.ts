@@ -55,7 +55,7 @@ test('the app opens the editor, gets versions from the CLI, and has the text the
   await page.getByRole('button', { name: 'Turn on camera' }).click()
   // The label only says this once the camera runs and the hand model has loaded from inside the app.
   await expect(page.locator('.hm-label')).toHaveText('Browsing paragraphs')
-  await expect(page.locator('.hm-status')).toContainText('Can’t see your hands.', { timeout: 20_000 })
+  await expect(page.locator('.hm-peek')).toContainText('Can’t find your hand', { timeout: 20_000 })
   expect(await askWords(page)).toEqual({ alternatives: WORDS })
   expect(readFileSync(join(computer.home, 'claude.in'), 'utf8')).toContain('basically')
   await page.screenshot({ path: 'test-results/shots/app.png' })

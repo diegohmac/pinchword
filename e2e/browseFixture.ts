@@ -3,6 +3,7 @@ import type { HandFrame } from '../src/camera/gestures.ts'
 import type { DevPointEvent } from '../src/hands/devHooks.ts'
 import { TURN_STEP } from '../src/hands/dial.ts'
 import { LEVEL_HOLD_MS } from '../src/hands/level.ts'
+import { knuckles, POINTER_BOX } from '../src/hands/pointer.ts'
 import type { HandsEvent } from '../src/hands/recognizer.ts'
 import type { LevelShape } from '../src/hands/shapes.ts'
 import { RELEASE_MS, SWITCH_DWELL_MS } from '../src/hands/targets.ts'
@@ -49,12 +50,22 @@ export async function pointAt(page: Page, target: Locator) {
 // Frames are sent faster than they would happen, so each page keeps its own clock that never goes back.
 const clocks = new WeakMap<Page, number>()
 
+/** Low enough to keep the ring clear of the options. */
+const AWAY = { cx: 0.55, cy: 0.75 }
+
+/** Where a hand has to be for its ring to land on the target. */
+export async function handOver(page: Page, target: Locator): Promise<typeof AWAY> {
+  const { x, y } = await targetPoint(target)
+  const { width, height } = page.viewportSize()!
+  const base = knuckles(makeHand({ cx: 0, cy: 0 }))!
+  return { cx: POINTER_BOX.left + x / width * POINTER_BOX.width - base.x, cy: POINTER_BOX.top + y / height * POINTER_BOX.height - base.y }
+}
+
 /** Moves a tracked hand to a shape and an angle in degrees. */
-export async function moveHand(page: Page, shape: 'flat' | 'grab', from: number, to = from) {
+export async function moveHand(page: Page, shape: 'flat' | 'two' | 'grab' | 'pinchTwo' | 'pinchFour', from: number, to = from, place = AWAY) {
   const FRAMES = 12
   let t = Math.max(await page.evaluate(() => performance.now()), clocks.get(page) ?? 0)
-  // Low enough to keep the ring clear of the options.
-  const hand = makeHand({ shape, cx: 0.55, cy: 0.75 })
+  const hand = makeHand({ shape, ...place })
   await sendFrames(page, Array.from({ length: FRAMES }, (_, i) => (
     { t: t += 33, hands: [turned(hand, from + (to - from) * (i + 1) / FRAMES)] }
   )))

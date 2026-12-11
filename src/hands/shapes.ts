@@ -6,11 +6,19 @@ export type LevelShape = 'one' | 'two' | 'four' | null
 const LEVEL_JOINTS = [0, 5, 6, 8, 9, 10, 12, 13, 14, 16, 17, 18, 20]
 export const PINCH_DOWN_RATIO = 0.22
 export const PINCH_UP_RATIO = 0.38
-/** The middle finger has to be this far from thumb and index for a pinch to start, and this far for it to go on. */
+/** With the middle finger this far from thumb and index a pinch starts as the index alone, and this far keeps it one. */
 export const PINCH_APART = 0.45
 export const PINCH_TOGETHER = 0.28
+/**
+ * With the middle finger in the pinch, the fingertips have to be this far from their knuckles for it to start,
+ * and this far for it to go on. In a closing hand they go on in.
+ */
+export const GATHER_REACH = 0.35
+export const GATHER_HOLD_REACH = 0.28
+/** Several fingertips can't all touch the thumb, so a pinch with more than the index starts a little earlier. */
+export const GATHER_DOWN_RATIO = 0.28
 const FOLDED_REACH = 0.5
-/** Thumb and index this far apart, or more, read as an open hand for the pointer ring. */
+/** Thumb and fingers this far apart, or more, read as an open hand for the pointer ring. */
 export const PINCH_OPEN_RATIO = 0.7
 
 export function levelShape(hand: Hand): LevelShape {
@@ -43,8 +51,20 @@ export function pinchRatio({ landmarks }: Hand): number | undefined {
 }
 
 /**
- * How far the middle fingertip is from the nearer of thumb and index, in palm lengths. A pinch is the
- * thumb and index alone; in a closing hand or a fist the middle finger comes along.
+ * How far the thumb is from the fingers it pinches. With the middle finger next to the index the thumb
+ * often lands on that one or between the two, so the nearer one counts.
+ */
+export function pinchGap(hand: Hand): number | undefined {
+  const index = pinchRatio(hand)
+  if (index === undefined || index > PINCH_UP_RATIO) return index
+  const [wrist, knuckle, thumb, middle] = [hand.landmarks[0]!, hand.landmarks[9]!, hand.landmarks[4]!, hand.landmarks[12]]
+  const other = middle ? distance(thumb, middle) / distance(wrist, knuckle) : NaN
+  return Number.isFinite(other) ? Math.min(index, other) : index
+}
+
+/**
+ * How far the middle fingertip is from the nearer of thumb and index, in palm lengths. Well apart, only the
+ * index is pinching. Close, it's a pinch with more fingers, or a hand that's closing.
  */
 export function pinchApart({ landmarks }: Hand): number {
   const [wrist, knuckle, thumb, index, middle] = [landmarks[0], landmarks[9], landmarks[4], landmarks[8], landmarks[12]]
@@ -75,6 +95,18 @@ export function fingerCurls({ landmarks }: Hand): number[] | undefined {
   return curls.every(Number.isFinite) ? curls : undefined
 }
 
+/** Index and middle fingertips still out in front, as in a pinch with several fingers and unlike a closed or resting hand. */
+export function fingersReach(hand: Hand, reach = GATHER_REACH): boolean {
+  const [wrist, knuckle, tip] = [hand.landmarks[0], hand.landmarks[9], hand.landmarks[12]]
+  if (!wrist || !knuckle || !tip) return false
+  return (indexReach(hand) + distance(knuckle, tip) / distance(wrist, knuckle)) / 2 >= reach
+}
+
+/** Thumb and fingers touching, or about to, with the index alone or with the fingers next to it. */
+export function pinchClosing(hand: Hand): boolean {
+  return (pinchGap(hand) ?? Infinity) < PINCH_UP_RATIO && (pinchApart(hand) >= PINCH_TOGETHER || fingersReach(hand))
+}
+
 /** Index and middle both curled in, as in a fist or a thumbs down. */
 export function handFolded(hand: Hand): boolean {
   const [wrist, knuckle, tip] = [hand.landmarks[0], hand.landmarks[9], hand.landmarks[12]]
@@ -82,9 +114,9 @@ export function handFolded(hand: Hand): boolean {
   return indexReach(hand) < FOLDED_REACH && distance(knuckle, tip) < FOLDED_REACH * distance(wrist, knuckle)
 }
 
-/** How close thumb and index are, from 0 (open) to 1 (touching), so the ring can show a click coming. */
+/** How close the thumb is to the fingers, from 0 (open) to 1 (touching), so the ring can show a click coming. */
 export function pinchProgress(hand: Hand): number {
-  const ratio = pinchRatio(hand)
-  if (ratio === undefined || pinchApart(hand) < PINCH_TOGETHER) return 0
+  const ratio = pinchGap(hand)
+  if (ratio === undefined || (pinchApart(hand) < PINCH_TOGETHER && !fingersReach(hand))) return 0
   return Math.min(1, Math.max(0, (PINCH_OPEN_RATIO - ratio) / (PINCH_OPEN_RATIO - PINCH_DOWN_RATIO)))
 }

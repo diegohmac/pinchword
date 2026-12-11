@@ -6,6 +6,9 @@ import { drawOverlay } from './overlay.ts'
 import { HandPointer, type HandPoint } from './pointer.ts'
 import { HandsRecognizer, type HandsEvent } from './recognizer.ts'
 
+/** Whether the tracker found a hand since the camera turned on. `missing` is after five seconds without one. */
+export type HandSeen = 'waiting' | 'missing' | 'seen'
+
 type CameraInputs = {
   enabled: boolean
   onHand: (event: HandsEvent) => void
@@ -14,13 +17,13 @@ type CameraInputs = {
 
 export function useHandsCamera({ enabled, onHand, onPoint }: CameraInputs) {
   const [cam, setCam] = useState<TrackerStatus>('starting')
-  const [noHands, setNoHands] = useState(false)
+  const [hand, setHand] = useState<HandSeen>('waiting')
+  const [attempt, setAttempt] = useState(0)
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const recognizer = useRef(new HandsRecognizer())
   const pointer = useRef(new HandPointer())
   const hookDriven = useRef({ hands: false, point: false })
-  const sawHandsRef = useRef(false)
   const handleHand = useRef(onHand)
   const handlePoint = useRef(onPoint)
   handleHand.current = onHand
@@ -45,6 +48,7 @@ export function useHandsCamera({ enabled, onHand, onPoint }: CameraInputs) {
   }, [])
 
   const paintHands = useCallback((frame: HandFrame) => {
+    if (frame.hands.length) setHand('seen')
     drawOverlay(frame, canvasRef, videoRef)
   }, [])
 
@@ -75,10 +79,6 @@ export function useHandsCamera({ enabled, onHand, onPoint }: CameraInputs) {
   useDevTracking(handleHand, devFrames, devPoint)
 
   const onFrame = useCallback((frame: HandFrame) => {
-    if (frame.hands.length && !sawHandsRef.current) {
-      sawHandsRef.current = true
-      setNoHands(false)
-    }
     logDevHandsFrame(frame)
     if (!hookDriven.current.hands) {
       recognize(frame, !hookDriven.current.point)
@@ -90,13 +90,13 @@ export function useHandsCamera({ enabled, onHand, onPoint }: CameraInputs) {
     const video = videoRef.current
     if (!enabled || !video) return
     const ac = new AbortController()
-    sawHandsRef.current = false
+    setHand('waiting')
     let handsTimer: number | undefined
     void startTracker(video, {
       onFrame,
       onStatus: (status) => {
         if (ac.signal.aborted) return
-        if (status === 'on') handsTimer = window.setTimeout(() => !sawHandsRef.current && setNoHands(true), 5000)
+        if (status === 'on') handsTimer = window.setTimeout(() => setHand((now) => (now === 'seen' ? now : 'missing')), 5000)
         setCam(status)
       },
     }, ac.signal)
@@ -105,7 +105,8 @@ export function useHandsCamera({ enabled, onHand, onPoint }: CameraInputs) {
       window.clearTimeout(handsTimer)
       reset()
     }
-  }, [enabled, onFrame, reset])
+  }, [enabled, attempt, onFrame, reset])
 
-  return { cam, noHands, videoRef, canvasRef }
+  const retry = useCallback(() => setAttempt((n) => n + 1), [])
+  return { cam, hand, retry, videoRef, canvasRef }
 }

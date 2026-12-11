@@ -1,10 +1,13 @@
 import { distance, isThumbsDown, matchHands, type Hand, type HandFrame } from '../camera/gestures'
 import type { Point } from './pointer'
-import { handFolded, indexReach, pinchApart, pinchRatio, PINCH_APART, PINCH_DOWN_RATIO, PINCH_TOGETHER, PINCH_UP_RATIO } from './shapes'
+import {
+  GATHER_DOWN_RATIO, GATHER_HOLD_REACH, fingersReach, handFolded, indexReach, levelShape, pinchApart, pinchGap, PINCH_APART, PINCH_DOWN_RATIO, PINCH_TOGETHER, PINCH_UP_RATIO,
+} from './shapes'
 
 // A quick pinch is the only click, a pinch that travels drags, and a held thumbs down leaves.
 export type HandsEvent =
-  | { type: 'pinchTap'; downAt: number; pointing: boolean }
+  /** `gathered`: more fingers than the index met the thumb, which is also how a hand holds the dial. */
+  | { type: 'pinchTap'; downAt: number; pointing: boolean; gathered?: boolean }
   | { type: 'pinchDragStart'; downAt: number }
   | { type: 'pinchDragMove'; x: number; y: number }
   | { type: 'pinchDragEnd' }
@@ -46,14 +49,17 @@ const CLOSED_FRAMES = 4
 const FIST_REACH = 0.25
 /** After a fist, the index has to straighten this much, away from the thumb, before the hand can pinch. */
 const REOPENED = 0.6
+/** A resting hand often looks like a pinch with several fingers, so only one that pointed this recently can make one. */
+const POINTED_MS = 1000
 
 type PinchTrack = {
   downAt: number
   base: Point
   palmSize: number
   frames: number
-  /** Frames in a row with the middle finger next to thumb and index. */
-  together: number
+  /** Frames in a row that look like a closing hand. */
+  closing: number
+  gathered: boolean
   dragged: boolean
   overlapped: boolean
   /** The shortest the index has reached during the pinch. */
@@ -62,8 +68,8 @@ type PinchTrack = {
   down: boolean
 }
 type TrackedHand = { handedness: Hand['handedness']; wrist: Point }
-/** `folded` counts frames since the hand closed, until thumb and index part: opening it again isn't a pinch. */
-type PinchHand = TrackedHand & { pinch: PinchTrack | undefined; folded: number }
+/** `folded` counts frames since the hand closed, until thumb and fingers part: opening it again isn't a pinch. */
+type PinchHand = TrackedHand & { pinch: PinchTrack | undefined; folded: number; pointedAt: number }
 type MissingPinchHand = PinchHand & { pinch: PinchTrack; missingSince: number }
 type PinchSample = { pinch: PinchTrack; base: Point }
 
@@ -92,7 +98,7 @@ export class HandsRecognizer {
     this.state.armed = !requireRelease
   }
 
-  /** The pointing hand is pinched: thumb and index have met for more than one frame. */
+  /** The pointing hand is pinched: thumb and fingers have met for more than one frame. */
   get pointingPinch(): boolean {
     return this.state.pointingPinch?.down === true
   }
@@ -107,7 +113,7 @@ export class HandsRecognizer {
     const state = this.state
     const { pinchDownRatio, pinchUpRatio, pinchDragTravel, pinchTapMinMs, pinchTapMaxMs, pinchTapPauseMs, pinchLossMs } = this.options
     const visible = hands.flatMap(hand => {
-      const ratio = pinchRatio(hand)
+      const ratio = pinchGap(hand)
       const base = hand.landmarks[5]
       if (ratio === undefined || !base || !Number.isFinite(base.x) || !Number.isFinite(base.y)) return []
       const wrist = hand.landmarks[0]!
@@ -131,8 +137,11 @@ export class HandsRecognizer {
       const { hand, handedness, wrist, ratio, base, palmSize } = observed
       const prior = priorByHand.get(observed) ?? returning.get(observed)
       let pinch = prior?.pinch
-      const folded = handFolded(hand)
+      const reaching = fingersReach(hand)
+      const folded = handFolded(hand) && !reaching
       const reach = indexReach(hand)
+      const apart = pinchApart(hand)
+      const pointedAt = levelShape(hand) ? t : prior?.pointedAt ?? -Infinity
       const fist = folded && reach < FIST_REACH
       if (fist) pinch = undefined
       const closedFrames = prior?.folded ?? 0
@@ -141,28 +150,31 @@ export class HandsRecognizer {
       if (pinch) {
         if (distance(pinch.base, base) >= pinchDragTravel * pinch.palmSize) pinch.dragged = true
         if (ratio > pinchUpRatio) {
-          // Thumb and index also part when the index curls in to close the hand. That isn't a click.
+          // Thumb and fingers also part when they curl in to close the hand. That isn't a click.
           const opened = reach - pinch.indexReach
-          if (opened >= (folded ? INDEX_OPENS : -INDEX_NOISE)) released.push(pinch)
+          if ((pinch.gathered && reaching) || opened >= (folded ? INDEX_OPENS : -INDEX_NOISE)) released.push(pinch)
           pinch = undefined
-        } else if (pinchApart(hand) >= PINCH_TOGETHER) {
-          pinch.together = 0
+        } else if (apart >= PINCH_TOGETHER || fingersReach(hand, GATHER_HOLD_REACH)) {
+          pinch.closing = 0
+          if (apart < PINCH_TOGETHER) pinch.gathered = true
           pinch.indexReach = Math.min(pinch.indexReach, reach)
           pinch.frames++
           if (pinch.frames > 1) pinch.down = true
-        } else if (++pinch.together >= CLOSED_FRAMES) {
-          // The other fingers came along: the hand is closing, not pinching.
+        } else if (++pinch.closing >= CLOSED_FRAMES) {
+          // The fingertips went on past the thumb: the hand is closing, not pinching.
           pinch = undefined
         }
-      } else if (state.armed && foldedFrames < CLOSED_FRAMES && ratio < pinchDownRatio && pinchApart(hand) >= PINCH_APART) {
+      } else if (state.armed && foldedFrames < CLOSED_FRAMES && (apart >= PINCH_APART
+        ? ratio < pinchDownRatio : ratio < GATHER_DOWN_RATIO && reaching && t - pointedAt <= POINTED_MS)) {
         pinch = {
           downAt: t, base: { x: base.x, y: base.y }, palmSize,
-          frames: 1, together: 0, dragged: false, overlapped: false, indexReach: reach, pointing: hand === pointingHand, down: false,
+          frames: 1, closing: 0, gathered: apart < PINCH_TOGETHER, dragged: false, overlapped: false, indexReach: reach,
+          pointing: hand === pointingHand, down: false,
         }
       }
       if (pinch) down.push({ pinch, base })
       if (hand === pointingHand) pointingPinch = pinch
-      return { handedness, wrist, pinch, folded: foldedFrames }
+      return { handedness, wrist, pinch, folded: foldedFrames, pointedAt }
     })
 
     // A briefly missing hand can still overlap another pinch.
@@ -179,7 +191,7 @@ export class HandsRecognizer {
           if (pinch.downAt - state.lastClickAt < pinchTapPauseMs) continue
           state.lastClickAt = t
         }
-        events.push({ type: 'pinchTap', downAt: pinch.downAt, pointing: pinch.pointing })
+        events.push({ type: 'pinchTap', downAt: pinch.downAt, pointing: pinch.pointing, ...(pinch.gathered && { gathered: true }) })
       }
     }
     this.updateThumbsDown(t, hands, events)

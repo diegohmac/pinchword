@@ -3,7 +3,7 @@ import { CAMERA_ASPECT } from '../camera/size'
 
 type Offset = readonly [number, number]
 type MakeHandOptions = {
-  shape?: 'fist' | 'thumbsDown' | 'none' | 'one' | 'two' | 'three' | 'flat' | 'grab' | 'pinch'
+  shape?: 'fist' | 'thumbsDown' | 'none' | 'one' | 'two' | 'three' | 'flat' | 'grab' | 'pinch' | 'pinchTwo' | 'pinchFour'
   indexTip?: Offset
   pinchRatio?: number
   cx?: number
@@ -57,6 +57,13 @@ export function makeHand({
     landmarks[mcp + 2] = at(x, -1.7, -0.45)
     landmarks[mcp + 3] = at(x, -1.75, -0.65)
   }
+  // The thumb meets two or all four fingertips, with the fingers bent out in front of the palm.
+  if (shape === 'pinchTwo' || shape === 'pinchFour') for (const [mcp, x, tip] of [[5, -0.33, -0.2], [9, 0, -0.12], [13, 0.24, -0.02], [17, 0.48, 0.08]] as const) {
+    if (shape === 'pinchTwo' && mcp > 9) continue
+    landmarks[mcp + 1] = at(x, -1.5, -0.3)
+    landmarks[mcp + 2] = at((x + tip) / 2, -1.58, -0.55)
+    landmarks[mcp + 3] = at(tip, -1.5, -0.75)
+  }
   if (shape === 'pinch') {
     landmarks[6] = at(-0.47, -1.62)
     landmarks[7] = at(-0.68, -1.66)
@@ -66,6 +73,7 @@ export function makeHand({
 
   const thumb = shape === 'pinch' || shape === 'thumbsDown' ? shape : 'tucked'
   thumbOffsets[thumb].forEach(([x, y], i) => { landmarks[i + 1] = at(x, y) })
+  if (shape === 'pinchTwo' || shape === 'pinchFour') landmarks[4] = at(-0.2, -1.4, -0.75)
   if (pinchRatio !== undefined) {
     const tip = landmarks[8]!
     const gap = pinchRatio * scale * mirror

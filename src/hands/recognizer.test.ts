@@ -152,14 +152,37 @@ describe('pinchTap', () => {
     expect(path.flatMap((hand, frame) => send(frame * 33, hand))).toEqual([])
   })
 
-  it('does not click when all the fingers come along', () => {
+  it.each([
+    ['one', 'pinch', undefined], ['two', 'pinchTwo', true], ['two', 'pinchFour', true], ['flat', 'pinchTwo', true], ['flat', 'pinchFour', true],
+  ] as const)('clicks from %s with %s', (pointing, pinched, gathered) => {
     const { send } = setup()
-    const together = makeHand({ shape: 'fist', indexTip: [-0.25, -1.55], pinchRatio: 0.1 })
-    together.landmarks[12] = { ...together.landmarks[8]! }
-    expect([open, together, together, together, open].flatMap((hand, frame) => send(frame * 33, hand))).toEqual([])
-    // Nor when they join after a pinch has started.
-    const joined = [closed, closed, together, together, together, together, open]
-    expect(joined.flatMap((hand, frame) => send(500 + frame * 33, hand))).toEqual([])
+    const [up, shut] = [makeHand({ shape: pointing }), makeHand({ shape: pinched })]
+    expect([up, up, shut, shut, shut, up].flatMap((hand, frame) => send(frame * 33, hand)))
+      .toEqual([{ type: 'pinchTap', downAt: 66, pointing: false, gathered }])
+  })
+
+  it('keeps one pinch when the other fingers join the index after it has met the thumb', () => {
+    const { send } = setup()
+    const path = [makeHand({ shape: 'two' }), makeHand({ shape: 'pinch' }), makeHand({ shape: 'pinch' }),
+      ...Array.from({ length: 6 }, () => makeHand({ shape: 'pinchFour' })), makeHand({ shape: 'two' })]
+    expect(path.flatMap((hand, frame) => send(frame * 33, hand))).toMatchObject([{ type: 'pinchTap', downAt: 33, gathered: true }])
+  })
+
+  it('does not click when the fingers go on past the thumb into a fist', () => {
+    const { send } = setup()
+    const path = ['flat', 'pinchFour', 'fist', 'fist', 'fist', 'fist', 'fist', 'pinchFour', 'flat'] as const
+    expect(path.flatMap((shape, frame) => send(frame * 33, makeHand({ shape })))).toEqual([])
+  })
+
+  it('does not take a resting hand, which looks like a pinch, for one', () => {
+    const { send } = setup()
+    const [resting, up] = [makeHand({ shape: 'pinchFour' }), makeHand({ shape: 'flat' })]
+    expect([resting, resting, resting, up].flatMap((hand, frame) => send(frame * 33, hand))).toEqual([])
+    // Once it has pointed, the same shape is a pinch, unless it only comes a good while later.
+    expect([resting, resting, up].flatMap((hand, frame) => send(200 + frame * 33, hand))).toHaveLength(1)
+    const unsure = makeHand({ shape: 'three' })
+    expect([up, ...Array.from({ length: 35 }, () => unsure), resting, resting, resting, up]
+      .flatMap((hand, frame) => send(2000 + frame * 33, hand))).toEqual([])
   })
 
   it('clicks on an OK shape, where the index curls and the other fingers stay up', () => {

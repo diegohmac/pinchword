@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  handFolded, levelShape, pinchApart, pinchProgress, pinchRatio, PINCH_APART, PINCH_DOWN_RATIO, PINCH_OPEN_RATIO, PINCH_TOGETHER,
+  fingersReach, handFolded, levelShape, pinchApart, pinchClosing, pinchProgress, pinchRatio, PINCH_APART, PINCH_DOWN_RATIO, PINCH_OPEN_RATIO, PINCH_TOGETHER,
 } from './shapes'
 import { makeHand } from './testHands'
 
@@ -15,7 +15,7 @@ describe('pinchRatio', () => {
     expect(pinchRatio(hand)).toBeCloseTo(0.16)
   })
 
-  it('tells a pinch from a closing hand by where the middle finger is', () => {
+  it('tells a pinch with the index alone by where the middle finger is', () => {
     for (const shape of ['pinch', 'one', 'two'] as const) {
       const hand = makeHand({ shape, pinchRatio: 0.1 })
       expect(pinchApart(hand)).toBeGreaterThan(PINCH_APART)
@@ -29,6 +29,20 @@ describe('pinchRatio', () => {
     expect(pinchApart(fist)).toBeLessThan(PINCH_TOGETHER)
     expect(handFolded(fist)).toBe(true)
     expect(pinchProgress(fist)).toBe(0)
+  })
+
+  it('tells a pinch with more fingers from a fist by how far the fingertips reach', () => {
+    for (const shape of ['pinchTwo', 'pinchFour'] as const) {
+      const hand = makeHand({ shape })
+      expect(pinchApart(hand)).toBeLessThan(PINCH_TOGETHER)
+      expect(fingersReach(hand)).toBe(true)
+      expect(pinchClosing(hand)).toBe(true)
+      expect(pinchProgress(hand)).toBe(1)
+      expect(levelShape(hand)).toBeNull()
+    }
+    const fist = makeHand({ shape: 'fist', indexTip: [-0.2, -1.1], pinchRatio: 0.1 })
+    expect(fingersReach(fist)).toBe(false)
+    expect(pinchClosing(fist)).toBe(false)
   })
 
   it('returns undefined without a measurable palm and fingertips', () => {

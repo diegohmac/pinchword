@@ -47,13 +47,13 @@ test('the page opens on an empty editor, and turning on the camera moves the poi
   await expect(hands.locator('.hm-label')).toHaveText('Gestiq')
   await expect(script(page)).toHaveAttribute('placeholder', 'Type or paste your text here')
   await expect(script(page)).toBeFocused()
-  await expect(hands.getByText('Your text is saved on this computer only. When you ask for versions, your text is sent to Claude through the Claude CLI on this computer.')).toBeVisible()
   await expect(hands.getByText('0 words')).toBeVisible()
   await expect(hands.getByText('Edit with your hands')).toBeVisible()
-  await expect(hands.getByText('Your camera turns on so Gestiq can follow your hands. Video is processed on this computer and never uploaded or saved.')).toBeVisible()
+  await expect(hands.getByText('Your camera turns on so Gestiq can follow your hands. Video never leaves this computer.')).toBeVisible()
+  await expect(hands.getByText('When you open a word, sentence or paragraph, your text goes to Claude to write the versions.')).toBeVisible()
   await page.screenshot({ path: 'test-results/shots/editor-empty.png' })
   await script(page).fill(SCRIPT)
-  await expect(hands.getByText('Your text is saved on this computer only.', { exact: false })).toHaveCount(0)
+  await expect(button(page, 'Try an example')).toHaveCount(0)
   await expect(hands.getByText('90 words')).toBeVisible()
   const pointer = hands.locator('.hm-pointer')
   await expect(pointer).toHaveCount(0)
@@ -300,6 +300,59 @@ test('Not now leaves the camera off with a button to turn it on later', async ({
   await button(page, 'Turn on camera').click()
   await expect(page.locator('.hm-label')).toHaveText('Browsing paragraphs')
   await expect(page.getByRole('main').getByRole('button')).toHaveText(['Settings', 'Copy text'])
+})
+
+test('Try an example fills an empty page and leaves the cursor in the text', async ({ page }) => {
+  await page.goto('/')
+  await button(page, 'Try an example').click()
+  await expect(script(page)).toHaveValue(/^I bought my first record player[^]+\n\nIt took me[^]+\n\nI still have it\.[^]+ say yes\.$/)
+  await expect(script(page)).toBeFocused()
+  await expect(button(page, 'Try an example')).toHaveCount(0)
+  await script(page).fill('')
+  await expect(button(page, 'Try an example')).toBeVisible()
+})
+
+test('the corner says what to do until it finds a hand, and the page stays clear', async ({ page }) => {
+  await page.goto('/')
+  await button(page, 'Turn on camera').click()
+  const corner = page.locator('.hm-peek')
+  await expect(corner).toContainText('Raise a hand')
+  await page.screenshot({ path: 'test-results/shots/corner-raise.png' })
+  await expect(corner).toContainText('Can’t find your handTry more light, or step back', { timeout: 20_000 })
+  await page.screenshot({ path: 'test-results/shots/corner-missing.png' })
+  await sendFrames(page, [{ t: await page.evaluate(() => performance.now()), hands: [makeHand({ cx: 0.5 })] }])
+  await expect(corner).toHaveText('')
+  await page.screenshot({ path: 'test-results/shots/corner-seen.png' })
+  await expect(page.locator('.hm-text')).toHaveText('Try an example')
+})
+
+test('a camera problem shows in the corner, and trying again can fix it', async ({ page }) => {
+  // Which error the camera fails with, kept over a reload.
+  const fail = (name: string) => page.evaluate((name) => sessionStorage.setItem('fail', name), name)
+  await page.addInitScript(() => {
+    const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+    navigator.mediaDevices.getUserMedia = (want) => {
+      const name = sessionStorage.getItem('fail')
+      return name ? Promise.reject(new DOMException('', name)) : real(want)
+    }
+  })
+  await page.goto('/')
+  await fail('NotReadableError')
+  await button(page, 'Turn on camera').click()
+  const problem = page.getByRole('alert')
+  await expect(problem).toHaveText('Couldn’t start hand trackingTry again')
+  await page.screenshot({ path: 'test-results/shots/corner-failed.png' })
+  await fail('')
+  await problem.getByRole('button', { name: 'Try again' }).click()
+  await expect(problem).toHaveCount(0)
+  await expect(page.locator('.hm-peek')).toContainText('Can’t find your hand', { timeout: 20_000 })
+
+  await fail('NotAllowedError')
+  await page.reload()
+  await expect(problem).toContainText('Gestiq can’t use your camera')
+  await expect(problem).toContainText('Then open Gestiq again.')
+  await expect(page.getByText('Camera on')).toHaveCount(0)
+  await page.screenshot({ path: 'test-results/shots/corner-blocked.png' })
 })
 
 test('Copy text copies the whole text as typed and says so', async ({ page, context }) => {

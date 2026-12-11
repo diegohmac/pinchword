@@ -2,9 +2,8 @@ import { expect, test, type Page } from '@playwright/test'
 import type { HandFrame } from '../src/camera/gestures.ts'
 import { LEVEL_HOLD_MS } from '../src/hands/level.ts'
 import { wordCount } from '../src/lib/doc.ts'
-import { knuckles, POINTER_BOX } from '../src/hands/pointer.ts'
 import { makeHand } from '../src/hands/testHands.ts'
-import { holdShape, pointAt, pointAwayFromOptions, moveHand, openHands, pinch, sendFrames, sendHand, sendPoint, turnOptions, thumbsDown, OPTIONS_LEGEND, targetPoint } from './browseFixture.ts'
+import { handOver, holdShape, pointAt, pointAwayFromOptions, moveHand, openHands, pinch, sendFrames, sendHand, sendPoint, turnOptions, thumbsDown, OPTIONS_LEGEND, targetPoint } from './browseFixture.ts'
 
 const SCRIPT = [
   'I used to replace my phone every single year. Everyone I knew was doing it, and the ads made the old one look basically broken.',
@@ -256,11 +255,7 @@ test('the ring shrinks as the pointing hand pinches, and its tap opens the glowi
   await expect(glow(page)).toHaveText('basically')
 
   const pointer = page.locator('.hm-pointer')
-  const { x, y } = await targetPoint(original)
-  const { width, height } = page.viewportSize()!
-  const base = knuckles(makeHand({ cx: 0, cy: 0 }))!
-  const cx = POINTER_BOX.left + x / width * POINTER_BOX.width - base.x
-  const cy = POINTER_BOX.top + y / height * POINTER_BOX.height - base.y
+  const { cx, cy } = await handOver(page, original)
   const owner = makeHand({ cx, cy })
   const other = (pinchRatio: number) => makeHand({ shape: 'pinch', handedness: 'Right', cx: 0.75, pinchRatio })
   const t = await page.evaluate(() => performance.now())
@@ -399,6 +394,42 @@ test('grabbing like a dial and turning steps through the options, and a pinch ke
   await pointAwayFromOptions(page)
   await pinch(page)
   await expect(sentence(page, TONE_OPTIONS[2]!.text)).toBeVisible()
+})
+
+for (const [shape, pinched, kind] of [['two', 'pinchTwo', 'sentence'], ['two', 'pinchFour', 'sentence'], ['flat', 'pinchFour', 'paragraph'], ['flat', 'pinchTwo', 'paragraph']] as const) {
+  test(`${pinched} from ${shape} fingers opens the ${kind} and keeps the choice`, async ({ page }) => {
+    await stubTones(page)
+    await stubLengths(page)
+    await openHands(page, SCRIPT)
+    const place = await handOver(page, page.locator('[data-unit]').first())
+    const hold = (pose: typeof shape | typeof pinched) => moveHand(page, pose, 0, 0, place)
+    await hold(shape)
+    await expect(label(page)).toHaveText(`Browsing ${kind}s`)
+    await expect(glow(page)).toHaveAttribute('data-unit', kind)
+    await hold(shape)
+    await hold(pinched)
+    await expect(glow(page)).toHaveAttribute('data-unit', kind)
+    await hold(shape)
+    await expect(page.locator('.hm-legend')).toHaveText(OPTIONS_LEGEND)
+    // Wait out the pause after a click, then pinch away from the options.
+    for (const pose of [shape, shape, shape, pinched, shape] as const) await moveHand(page, pose, 0)
+    await expect(label(page)).toHaveText(`Browsing ${kind}s`)
+  })
+}
+
+test('letting go of a small dial with the thumb on the fingertips keeps nothing once it has turned', async ({ page }) => {
+  await stubTones(page)
+  await openHands(page, SCRIPT)
+  await openToneOptions(page)
+  const pressed = page.locator('.hm-strip .hm-option[aria-pressed="true"]')
+  await moveHand(page, 'flat', 0)
+  await moveHand(page, 'pinchFour', 0)
+  await moveHand(page, 'pinchFour', 0, 25)
+  await expect(pressed).toHaveText('Warm')
+  await moveHand(page, 'flat', 25)
+  await moveHand(page, 'flat', 25, 0)
+  await expect(pressed).toHaveText('Warm')
+  await expect(page.locator('.hm-legend')).toHaveText(OPTIONS_LEGEND)
 })
 
 test('turning to a warmer tone underlines changed words and a pinch keeps it', async ({ page }) => {
