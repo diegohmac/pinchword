@@ -2,6 +2,12 @@
 // server: the server only ever passes values from these lists to a CLI.
 
 export type Cli = 'claude' | 'codex'
+export const CLI_NAMES: Record<Cli, string> = { claude: 'Claude Code', codex: 'Codex' }
+export const SIGN_IN_COMMANDS: Record<Cli, string> = { claude: 'claude auth login', codex: 'codex login' }
+
+/** Why there are no versions. `stopped` is the page's own: nothing answered at all. */
+export const PROBLEMS = ['signIn', 'cliMissing', 'limit', 'failed', 'stopped'] as const
+export type Problem = (typeof PROBLEMS)[number]
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 export type EngineSettings = { cli: Cli; model: string; effort: Effort; fast: boolean }
 export type ModelInfo = { id: string; label: string; fast: boolean }

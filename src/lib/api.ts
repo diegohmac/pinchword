@@ -2,7 +2,7 @@ import type { Tone, ToneRequest, WordsRequest } from '../../server/rewrite.ts'
 import type { Direction } from './doc.ts'
 import type { Variant } from './edit.ts'
 
-import { checkSettings, DEFAULT_SETTINGS, type Cli, type EngineSettings } from './engines.ts'
+import { checkSettings, DEFAULT_SETTINGS, PROBLEMS, type Cli, type EngineSettings, type Problem } from './engines.ts'
 
 export type Provider = Cli
 
@@ -11,7 +11,34 @@ let active: EngineSettings | null = null
 export function setRequestSettings(s: EngineSettings) {
   active = s
 }
-const withSettings = <T extends object>(body: T) => JSON.stringify(active ? { ...body, settings: active } : body)
+
+/** Why a request got no versions, and which CLI it went to. Settings can change while the message shows. */
+export class RewriteError extends Error {
+  readonly problem: Problem
+  readonly cli: Cli
+  constructor(problem: Problem, cli: Cli, message: string) {
+    super(message)
+    this.problem = problem
+    this.cli = cli
+  }
+}
+
+async function ask<T>(path: string, body: object, key: string, signal: AbortSignal): Promise<T[]> {
+  const settings = active ?? DEFAULT_SETTINGS
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...body, settings }),
+    signal,
+  }).catch((e: unknown) => {
+    // Nothing answered at all, so Gestiq itself has stopped.
+    throw signal.aborted ? e : new RewriteError('stopped', settings.cli, String(e))
+  })
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>
+  if (res.ok && Array.isArray(data[key])) return data[key] as T[]
+  const problem = PROBLEMS.find((p) => p === data.problem) ?? 'failed'
+  throw new RewriteError(problem, settings.cli, typeof data.error === 'string' ? data.error : `HTTP ${res.status}`)
+}
 
 /** The server's default settings, used until the writer picks their own. */
 export async function fetchDefaults(): Promise<EngineSettings> {
@@ -34,41 +61,11 @@ export async function fetchClaudeFast(): Promise<boolean> {
   }
 }
 
-export async function requestVariants(
+export const requestVariants = (
   body: { script: string; paragraph: string; direction: Direction; targets: { words: number }[] },
   signal: AbortSignal,
-): Promise<Variant[]> {
-  const res = await fetch('/api/variants', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: withSettings(body),
-    signal,
-  })
-  const data = (await res.json().catch(() => ({}))) as { variants?: Variant[]; error?: string }
-  if (!res.ok || !Array.isArray(data.variants)) throw new Error(data.error || `HTTP ${res.status}`)
-  return data.variants
-}
+) => ask<Variant>('/api/variants', body, 'variants', signal)
 
-export async function requestWords(body: WordsRequest, signal: AbortSignal): Promise<string[]> {
-  const res = await fetch('/api/words', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: withSettings(body),
-    signal,
-  })
-  const data = (await res.json().catch(() => ({}))) as { alternatives?: string[]; error?: string }
-  if (!res.ok || !Array.isArray(data.alternatives)) throw new Error(data.error || `HTTP ${res.status}`)
-  return data.alternatives
-}
+export const requestWords = (body: WordsRequest, signal: AbortSignal) => ask<string>('/api/words', body, 'alternatives', signal)
 
-export async function requestTones(body: ToneRequest, signal: AbortSignal): Promise<Tone[]> {
-  const res = await fetch('/api/tone', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: withSettings(body),
-    signal,
-  })
-  const data = (await res.json().catch(() => ({}))) as { tones?: Tone[]; error?: string }
-  if (!res.ok || !Array.isArray(data.tones)) throw new Error(data.error || `HTTP ${res.status}`)
-  return data.tones
-}
+export const requestTones = (body: ToneRequest, signal: AbortSignal) => ask<Tone>('/api/tone', body, 'tones', signal)

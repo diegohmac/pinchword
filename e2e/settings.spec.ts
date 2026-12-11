@@ -17,7 +17,7 @@ test('settings pick the CLI, model, reasoning and speed, and every request carri
   const hands = page.getByRole('main')
   await hands.getByRole('button', { name: 'Settings' }).click()
   const panel = page.getByRole('dialog', { name: 'Model settings' })
-  await expect(panel.getByRole('radio', { name: 'Claude CLI' })).toHaveAttribute('aria-checked', 'true')
+  await expect(panel.getByRole('radio', { name: 'Claude Code' })).toHaveAttribute('aria-checked', 'true')
   const model = (name: string) => panel.getByRole('radiogroup', { name: 'Model', exact: true }).getByRole('radio', { name, exact: true })
   await expect(model('Haiku 5.5')).toHaveAttribute('aria-checked', 'true')
   await expect(panel.getByRole('radio', { name: 'Low', exact: true })).toHaveAttribute('aria-checked', 'true')
@@ -28,7 +28,7 @@ test('settings pick the CLI, model, reasoning and speed, and every request carri
   expect(fastChecks).toBe(1)
   await page.screenshot({ path: 'test-results/shots/settings-claude.png' })
 
-  await panel.getByRole('radio', { name: 'Codex CLI' }).click()
+  await panel.getByRole('radio', { name: 'Codex' }).click()
   await expect(model('GPT 6.2 Sol')).toHaveAttribute('aria-checked', 'true')
   await model('GPT 6 Luna').click()
   await panel.getByRole('radio', { name: 'High', exact: true }).click()
@@ -74,7 +74,7 @@ test('the hand can use everything in the top bar and Settings', async ({ page })
   await expect(panel).toBeVisible()
   await expect(page.locator('.hm-legend')).toHaveText('👉 Point · 🤏 Pinch to choose · 👎 Thumbs down to close')
   const radio = (name: string) => panel.getByRole('radio', { name, exact: true })
-  for (const name of ['Sonnet 5.5', 'Medium', 'Codex CLI', 'GPT 6 Luna', 'Fast']) {
+  for (const name of ['Sonnet 5.5', 'Medium', 'Codex', 'GPT 6 Luna', 'Fast']) {
     await press(radio(name))
     await expect(radio(name)).toHaveAttribute('aria-checked', 'true')
   }

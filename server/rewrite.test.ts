@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildPrompt, buildTonePrompt, buildWordsPrompt, parseRequest, parseToneRequest, parseWordsRequest,
-  defaultSettings, generateVariants, lastCodexMessage, validateTones, validateVariants, validateWords, type VariantsRequest,
+  defaultSettings, generateVariants, validateTones, validateVariants, validateWords, type VariantsRequest,
 } from './rewrite'
 
 const req: VariantsRequest = {
@@ -230,21 +230,5 @@ describe('defaultSettings', () => {
     expect(defaultSettings({ REWRITE_CLI: 'codex', REWRITE_MODEL: 'gpt-6-luna' }).model).toBe('gpt-6-luna')
     expect(defaultSettings({ REWRITE_MODEL: '--dangerous' }).model).toBe('claude-haiku-5-5')
     expect(defaultSettings({ REWRITE_CLI: 'rm -rf' }).cli).toBe('claude')
-  })
-})
-
-describe('Codex replies', () => {
-  it('takes the last agent message from the JSON events', () => {
-    const out = [
-      '{"type":"thread.started","thread_id":"t"}',
-      'not json',
-      '{"type":"item.completed","item":{"id":"item_0","type":"reasoning","text":"thinking"}}',
-      '{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"{\\"a\\":1}"}}',
-      '{"type":"turn.completed","usage":{}}',
-    ].join('\n')
-    expect(lastCodexMessage(out)).toBe('{"a":1}')
-  })
-  it('fails without an agent message', () => {
-    expect(() => lastCodexMessage('{"type":"turn.completed"}\n')).toThrow(/no message from Codex/)
   })
 })

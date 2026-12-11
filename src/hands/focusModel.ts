@@ -1,5 +1,6 @@
 import type { Tone } from '../../server/rewrite.ts'
 import type { Variant } from '../lib/edit.ts'
+import type { Cli, Problem } from '../lib/engines.ts'
 import { replaceRange, type Range } from '../lib/segment.ts'
 
 export type Kind = 'word' | 'sentence' | 'paragraph'
@@ -8,6 +9,7 @@ export type Focus = {
   unit: Unit
   source: string // the paragraph's text when it was focused
   status: 'loading' | 'ready' | 'failed'
+  failure?: { problem: Problem; cli: Cli }
   requestId: number
   readyAt: number | null
   alts: string[]

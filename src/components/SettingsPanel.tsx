@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { DATA_NOTE } from '../lib/dataNote.ts'
-import { adjustSettings, EFFORTS, MODELS, type EngineSettings } from '../lib/engines.ts'
+import { adjustSettings, CLI_NAMES, EFFORTS, MODELS, type EngineSettings } from '../lib/engines.ts'
 
 type Props = {
   settings: EngineSettings
@@ -54,7 +54,7 @@ export function SettingsPanel({ settings, claudeFast, onChange, onClose }: Props
       <h3>Model settings</h3>
       <div className="row">
         <span className="lbl">Write versions with</span>
-        {seg(settings.cli, [{ id: 'claude', label: 'Claude CLI' }, { id: 'codex', label: 'Codex CLI' }], (cli) => set({ cli }), 'Write versions with')}
+        {seg(settings.cli, [{ id: 'claude', label: CLI_NAMES.claude }, { id: 'codex', label: CLI_NAMES.codex }], (cli) => set({ cli }), 'Write versions with')}
       </div>
       <div className="row">
         <span className="lbl">Model</span>

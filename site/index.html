@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gestiq</title>
+    <meta name="description" content="Gestiq is a text editor that follows your hands through the camera." />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 1024 1024%22%3E%3Cdefs%3E%3CclipPath id=%22c%22%3E%3Crect x=%22100%22 y=%22100%22 width=%22824%22 height=%22824%22 rx=%22186%22/%3E%3C/clipPath%3E%3C/defs%3E%3Crect x=%22100%22 y=%22100%22 width=%22824%22 height=%22824%22 rx=%22186%22 fill=%22%23f2cf4a%22/%3E%3Cg clip-path=%22url(%23c)%22 fill=%22none%22 stroke=%22%231b1d21%22 stroke-width=%22150%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M960 250C770 170 560 210 440 400%22/%3E%3Cpath d=%22M960 800C800 860 590 830 440 640%22/%3E%3C/g%3E%3Crect x=%22236%22 y=%22484%22 width=%22330%22 height=%2272%22 rx=%2236%22 fill=%22%23fbfaf6%22/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="./site.css" />
+    <script defer src="./site.js"></script>
+  </head>
+  <body>
+    <header>
+      <b>Gestiq</b>
+      <a href="https://github.com/diegohmac/gestiq">Source code</a>
+    </header>
+    <main>
+      <h1>Edit your writing with your hands</h1>
+      <p class="lead">Gestiq is a text editor that follows your hands through the camera. Point at a word, pinch to open it, and turn your hand to try other versions. It’s an open source study that runs on your own computer.</p>
+      <section class="demo" aria-label="Try it on one word">
+        <p class="line">The ads made the old phone look <mark aria-live="polite">basically</mark> broken.</p>
+        <div class="strip">
+          <button type="button" aria-pressed="false">practically</button>
+          <button type="button" aria-pressed="false">pretty much</button>
+          <button type="button" aria-pressed="false">nearly</button>
+          <button type="button" aria-pressed="false">totally</button>
+          <button type="button" aria-pressed="true">basically</button>
+        </div>
+        <p class="caption">In the app, your hand does this. Two fingers open a sentence to change its tone, and an open hand changes a paragraph’s length.</p>
+      </section>
+      <h2>Install it with your agent</h2>
+      <p>Copy this prompt into Claude Code or Codex. It installs Gestiq and puts an icon on your desktop. Double click the icon to open it.</p>
+      <div class="prompt">
+        <p>Install Gestiq on this computer. It’s an open source text editor I control with my hands.</p>
+        <ol>
+          <li>Check that Git and Node.js 24 or later are installed. If one is missing, stop and tell me how to install it.</li>
+          <li>Clone <code>https://github.com/diegohmac/gestiq</code> into a folder called <code>gestiq</code> in my home folder. If it’s already there, update it and keep my changes.</li>
+          <li>In that folder, run <code>node gestiq.mjs install --cli claude</code>. If you are Codex, use <code>--cli codex</code>.</li>
+          <li>Tell me what it printed.</li>
+        </ol>
+        <p>It downloads the hand tracking files and adds an icon to my desktop, so ask for my approval if you need it. Leave my sign in and settings as they are.</p>
+      </div>
+      <button type="button" class="copy">Copy prompt</button>
+      <div class="more">
+        <div>
+          <h3>What you need</h3>
+          <p>A Mac, Windows or Linux computer with a camera, Chrome or Edge, and Claude Code or Codex signed in to your account.</p>
+        </div>
+        <div>
+          <h3>Where your text goes</h3>
+          <p>It stays in your browser until you open something. Then your whole text goes to Claude or Codex, for context, through your own account and plan. Camera video never leaves the page.</p>
+        </div>
+        <div>
+          <h3>Make it yours</h3>
+          <p>All the code is in the folder on your computer. Ask your agent to change how it looks, the gestures, or the instructions it writes with.</p>
+        </div>
+        <div>
+          <h3>Remove it</h3>
+          <p>Ask your agent to uninstall Gestiq. It removes the icon, and asks before deleting the folder.</p>
+        </div>
+      </div>
+      <footer>MIT licence. Inspired by Kat the Poet Engineer’s gestural writing demo. Not made or endorsed by Anthropic or OpenAI.</footer>
+    </main>
+  </body>
+</html>

@@ -507,7 +507,7 @@ test('after a failure the hand can press either button, try again anywhere, or l
   await openHands(page, SCRIPT)
   await openWordOptions(page)
   const card = page.getByRole('alert')
-  await expect(card).toContainText('Couldn’t get versions. Check your connection and try again. Your text is unchanged.')
+  await expect(card).toContainText('Claude Code couldn’t write usable versions. Try again. Your text is unchanged.')
   await expect(page.locator('.hm-legend')).toHaveText('🤏 Pinch to try again · 👎 Thumbs down to leave')
   await page.screenshot({ path: 'test-results/shots/failure-card.png', style: '.hm-video { visibility: hidden }' })
   await thumbsDown(page)
@@ -534,6 +534,52 @@ test('after a failure the hand can press either button, try again anywhere, or l
   await pinch(page)
   await expect(button(page, 'practically')).toBeVisible()
   expect(calls).toBe(5)
+})
+
+test('each failure says what to do about it', async ({ page }) => {
+  const calls: string[] = []
+  let problem = 'signIn'
+  await page.route('**/api/*', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/settings' || path === '/api/claude-fast') return route.fulfill({ json: {} })
+    calls.push(path)
+    return problem === 'stopped' ? route.abort('connectionrefused') : route.fulfill({ status: 502, json: { error: 'no', problem } })
+  })
+  await openHands(page, SCRIPT)
+  const card = page.getByRole('alert')
+  const expected = {
+    signIn: 'Claude Code needs you to sign in. Run claude auth login in a terminal, then try again.',
+    cliMissing: 'Gestiq couldn’t find Claude Code. Install it, or pick Codex in Settings.',
+    limit: 'You’ve reached your Claude Code usage limit. Try again after it resets, or pick Codex in Settings.',
+    stopped: 'Gestiq isn’t running. Double click its icon, then try again. Your text is unchanged.',
+  }
+  for (const [name, text] of Object.entries(expected)) {
+    problem = name
+    await openWordOptions(page)
+    await expect(card).toContainText(text)
+    await page.screenshot({ path: `test-results/shots/problem-${name}.png`, style: '.hm-video { visibility: hidden }' })
+    await page.keyboard.press('Escape')
+    await expect(card).toHaveCount(0)
+  }
+
+  // Asking for a paragraph again by itself only helps with a bad reply, so one request per side here.
+  problem = 'limit'
+  calls.length = 0
+  await holdShape(page, 'four')
+  await pointAt(page, page.locator('[data-unit="paragraph"]').first())
+  await pinch(page)
+  await expect(card).toContainText(expected.limit)
+  expect(calls).toEqual(['/api/variants', '/api/variants'])
+
+  // The message keeps naming the CLI that failed after the other one is picked, and trying again uses the new one.
+  await button(page, 'Settings').click()
+  const panel = page.getByRole('dialog', { name: 'Model settings' })
+  await panel.getByRole('radio', { name: 'Codex' }).click()
+  await panel.getByRole('button', { name: 'Done' }).click()
+  await expect(card).toContainText(expected.limit)
+  problem = 'signIn'
+  await card.getByRole('button', { name: 'Try again' }).click()
+  await expect(card).toContainText('Codex needs you to sign in. Run codex login in a terminal, then try again.')
 })
 
 test('a pinch on another label shows that version and a second pinch keeps it', async ({ page }) => {

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { ProblemText } from '../components/ProblemText.tsx'
 import { wordCount } from '../lib/doc.ts'
 import { Dial } from './dial.ts'
 import { isOriginal, optionOrder, replacementFor, TONE_LABELS, type Focus, type Kind } from './focusModel.ts'
@@ -52,7 +53,6 @@ const LOADING: Record<Kind, string> = {
   sentence: 'Writing warmer and colder versions. This takes about 10 seconds.',
   paragraph: 'Writing shorter and longer versions. This takes about 10 seconds.',
 }
-const FAILURE = 'Couldn’t get versions. Check your connection and try again. Your text is unchanged.'
 
 type FocusOptionsProps = {
   focus: Focus
@@ -93,10 +93,10 @@ export function FocusOptions({ focus, keep, preview, retry, leave }: FocusOption
       </div>
     )
   }
-  if (focus.status === 'failed') {
+  if (focus.status === 'failed' && focus.failure) {
     return (
       <div className="hm-card" role="alert">
-        {FAILURE}
+        <ProblemText {...focus.failure} />
         <div className="hm-card-actions">
           <button type="button" onClick={retry} className="hm-chip primary">Try again</button>
           <button type="button" onClick={leave} className="hm-chip">Leave</button>

@@ -1,0 +1,4 @@
+# The built page. Its bytes are compared with a fresh build, and nobody reads its diffs.
+page/** -text -diff linguist-generated
+# Runs on Macs and Linux, also when it was cloned on Windows.
+*.sh text eol=lf

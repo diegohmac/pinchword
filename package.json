@@ -2,6 +2,7 @@
   "name": "gestiq",
   "private": true,
   "version": "0.0.0",
+  "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@10.34.9",
   "scripts": {
@@ -10,7 +11,7 @@
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run",
     "e2e": "playwright test",
-    "fetch-model": "node scripts/fetch-model.mjs"
+    "fetch-model": "node desktop/handFiles.ts"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "1.2.3",

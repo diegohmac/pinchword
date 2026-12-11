@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState, type RefObject } from 'react'
-import { requestTones, requestVariants, requestWords } from '../lib/api.ts'
+import { requestTones, requestVariants, requestWords, RewriteError } from '../lib/api.ts'
 import { paragraphsOf, targetWords, type Draft } from '../lib/doc.ts'
+import { DEFAULT_SETTINGS } from '../lib/engines.ts'
 import { occurrenceIn, segment } from '../lib/segment.ts'
 import { isOriginal, previewFor, type Focus, type Unit } from './focusModel.ts'
 
@@ -50,22 +51,22 @@ export function useFocus(
       }
       setFocus(base)
       const script = d.text
-      const settle = (patch: Partial<Focus> | null) => {
+      const settle = (patch: Partial<Focus>) => {
         const f = focusRef.current
         if (ac.signal.aborted || !f || f.requestId !== requestId) return
-        const readyAt = performance.now()
-        setFocus(patch ? { ...f, ...patch, status: 'ready', readyAt } : { ...f, status: 'failed' })
+        setFocus({ ...f, status: 'ready', readyAt: performance.now(), ...patch })
       }
       const fail = (e: unknown) => {
         if (ac.signal.aborted) return
         console.warn('[hands]', e)
-        settle(null)
+        const failure = e instanceof RewriteError ? { problem: e.problem, cli: e.cli } : { problem: 'failed' as const, cli: DEFAULT_SETTINGS.cli }
+        settle({ status: 'failed', readyAt: null, failure })
       }
       const segs = segment(p.text)
       if (unit.kind === 'word') {
         const w = segs.words.find((x) => x.start === unit.range.start)
         const s = w && segs.sentences[w.sentence]
-        if (!s) return settle(null)
+        if (!s) return fail(new Error('That word isn’t in a sentence.'))
         const sentence = p.text.slice(s.start, s.end)
         const word = p.text.slice(unit.range.start, unit.range.end)
         requestWords({ script, sentence, word, occurrence: occurrenceIn(sentence, word, unit.range.start - s.start) }, ac.signal)
@@ -81,11 +82,11 @@ export function useFocus(
             { script, paragraph: p.text, direction, targets: targetWords(p.text, direction).map((words) => ({ words })) },
             ac.signal,
           )
-        // Models sometimes return too few usable versions; one side failing gets one more try
-        // before the focus shows only the other side.
+        // Models sometimes return too few usable versions, so a side that fails that way gets one
+        // more try before the focus shows only the other side.
         const ask = (direction: 'shorter' | 'longer') =>
           once(direction).catch((e: unknown) => {
-            if (ac.signal.aborted) throw e
+            if (ac.signal.aborted || !(e instanceof RewriteError) || e.problem !== 'failed') throw e
             console.warn('[hands] retrying', direction, e)
             return once(direction)
           })
@@ -95,7 +96,7 @@ export function useFocus(
           // The reason also shows in the dev server's terminal, as a [rewrite] line.
           if (s.status === 'rejected') console.warn('[hands] no shorter versions:', s.reason)
           if (l.status === 'rejected') console.warn('[hands] no longer versions:', l.reason)
-          if (!shorter.length && !longer.length) return fail(s.status === 'rejected' ? s.reason : 'no versions')
+          if (!shorter.length && !longer.length) return fail(s.status === 'rejected' ? s.reason : l.status === 'rejected' ? l.reason : 'no versions')
           settle({ shorter, longer })
         })
       }
