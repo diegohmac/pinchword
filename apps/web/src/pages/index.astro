@@ -1,9 +1,11 @@
 ---
 import '../site.css'
+import Demo from '../Demo.astro'
+import Pinch from '../Pinch.astro'
+import icon from '../../../desktop/electron/icon.svg?url'
 import distribution from '../../../../distribution.json'
 
-// With a domain, the installers come from the downloads bucket, which always has the newest version's.
-// Without one, from public/download/ (see the README).
+// With no domain configured, use the local installers in public/download/.
 const installers = distribution.domain ? `https://downloads.${distribution.domain}/` : './download/'
 ---
 
@@ -14,55 +16,62 @@ const installers = distribution.domain ? `https://downloads.${distribution.domai
     <title>Pinchword</title>
     <meta name="description" content="Pinchword is a text editor that follows your hands through the camera." />
     <meta name="color-scheme" content="light dark" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 1024 1024%22%3E%3Cdefs%3E%3CclipPath id=%22c%22%3E%3Crect x=%22100%22 y=%22100%22 width=%22824%22 height=%22824%22 rx=%22186%22/%3E%3C/clipPath%3E%3C/defs%3E%3Crect x=%22100%22 y=%22100%22 width=%22824%22 height=%22824%22 rx=%22186%22 fill=%22%23f2cf4a%22/%3E%3Cg clip-path=%22url(%23c)%22 fill=%22none%22 stroke=%22%231b1d21%22 stroke-width=%22150%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M960 250C770 170 560 210 440 400%22/%3E%3Cpath d=%22M960 800C800 860 590 830 440 640%22/%3E%3C/g%3E%3Crect x=%22236%22 y=%22484%22 width=%22330%22 height=%2272%22 rx=%2236%22 fill=%22%23fbfaf6%22/%3E%3C/svg%3E" />
-    <script src="../site.js"></script>
+    <link rel="icon" href={icon} type="image/svg+xml" />
   </head>
   <body>
     <header>
-      <b>Pinchword</b>
-      <a href="#download">Download</a>
+      <nav class="wrap">
+        <b class="brand"><img src={icon} alt="" />Pinchword</b>
+        <a href="#demo">Try it</a>
+        <a href="#questions">Questions</a>
+        <a class="jump" href="#download">Download <span aria-hidden="true">↓</span></a>
+      </nav>
     </header>
     <main>
-      <h1>Edit your writing with your hands</h1>
-      <p class="lead">Pinchword is a text editor that follows your hands through the camera. Point at a word, pinch to open it, and turn your hand to try other versions. It’s a free app for Mac and Windows.</p>
-      <section class="demo" aria-label="Try it on one word">
-        <p class="line">The ads made the old phone look <mark aria-live="polite">basically</mark> broken.</p>
-        <div class="strip">
-          <button type="button" aria-pressed="false">practically</button>
-          <button type="button" aria-pressed="false">pretty much</button>
-          <button type="button" aria-pressed="false">nearly</button>
-          <button type="button" aria-pressed="false">totally</button>
-          <button type="button" aria-pressed="true">basically</button>
+      <div class="hero">
+        <div class="wrap">
+          <div class="intro">
+            <h1>Edit with<br />your hands.</h1>
+            <p>Pinchword uses your camera to follow your hands. Point at a word, pinch to open it and turn your wrist to try another. Free for Mac and Windows.</p>
+            <div id="download">
+              <a href={`${installers}Pinchword-Mac.dmg`} download>
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M17.2.5c.1 1.4-.5 2.8-1.4 3.8-.9 1.1-2.4 1.9-3.8 1.8-.1-1.5.5-2.9 1.4-3.9C14.3 1.2 15.9.5 17.2.5ZM21 8.3c-3.3 2-3.1 6.7.6 8.3-.5 1.5-1.1 2.8-2.1 4.2-1.2 1.7-2.2 2.8-3.8 2.7-1.3 0-2.1-.9-3.9-.9-1.7 0-2.6.9-3.9.9C6.4 23.6 5.2 22 4.2 20.6 1.6 16.8.6 10.1 4.5 7.3 7 5.5 9.1 6.4 10.7 7c1.1.4 1.5.4 2.6 0 2.1-.8 5-1.8 7.7 1.3Z" />
+                </svg>
+                Download for Mac
+              </a>
+              <a href={`${installers}Pinchword-Windows.exe`} download>
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M1 1h10v10H1zM13 1h10v10H13zM1 13h10v10H1zM13 13h10v10H13z" />
+                </svg>
+                Download for Windows
+              </a>
+            </div>
+          </div>
+          <Pinch />
         </div>
-        <p class="caption">In the app, your hand does this. Two fingers open a sentence to change its tone, and an open hand changes a paragraph’s length.</p>
+      </div>
+      <Demo />
+      <section id="questions" class="wrap">
+        <h2>Before you download</h2>
+        <div>
+          <h3>What do I need?</h3>
+          <p>A camera and a Mac with an Apple chip running macOS 13 or later, or a PC running Windows 10 or later. Sign in to Claude Code or Codex on your computer, then choose which one to use in Settings.</p>
+          <h3>What does it cost?</h3>
+          <p>Pinchword is free. Rewrites count toward your own Claude or ChatGPT plan.</p>
+          <h3>Where does my writing go?</h3>
+          <p>Pinchword saves your writing on your computer. When you ask for a rewrite, it sends the whole document to Claude or Codex through your account so it has context. Checks for app updates never include your writing.</p>
+          <h3>What happens to the video?</h3>
+          <p>The camera stays off until you turn it on for the first time. Pinchword tracks your hands on your computer. It never saves or uploads the video.</p>
+        </div>
       </section>
-      <h2 id="download">Download Pinchword</h2>
-      <p>It’s free, and it works with the Claude Code or Codex you already use.</p>
-      <!-- Installer names match the files generated by pnpm installers. -->
-      <div class="get">
-        <a href={`${installers}Pinchword-Mac.dmg`} download>Download for Mac</a>
-        <a href={`${installers}Pinchword-Windows.exe`} download>Download for Windows</a>
-      </div>
-      <p class="caption">For Macs with an Apple chip, macOS 13 or later, and for Windows 10 or later.</p>
-      <div class="more">
-        <div>
-          <h3>What you need</h3>
-          <p>A camera, and Claude Code or Codex signed in to your account. They write the versions, and you pick which one in Settings.</p>
-        </div>
-        <div>
-          <h3>What it costs</h3>
-          <p>Pinchword is free. The versions it asks for count toward your own Claude or ChatGPT plan.</p>
-        </div>
-        <div>
-          <h3>Where your text goes</h3>
-          <p>It’s saved on your computer. When you open something, your whole text goes to Claude or Codex, for context, through your own account. Pinchword also checks for new versions, and that check carries none of your text.</p>
-        </div>
-        <div>
-          <h3>What the camera sees</h3>
-          <p>The camera stays off until you turn it on the first time. Video is processed on your computer and never uploaded or saved.</p>
-        </div>
-      </div>
-      <footer>Inspired by Kat the Poet Engineer’s gestural writing demo. Not made or endorsed by Anthropic or OpenAI.</footer>
     </main>
+    <footer>
+      <div class="wrap">
+        <b class="brand"><img src={icon} alt="" />Pinchword</b>
+        <p>Not made or endorsed by Anthropic or OpenAI.</p>
+        <a class="jump" href="#download">Download <span aria-hidden="true">↑</span></a>
+      </div>
+    </footer>
   </body>
 </html>

@@ -61,7 +61,9 @@ pnpm e2e          # builds and tests both apps using the installed Chrome and El
 
 ## How it works
 
-The website's page, styles, and demo live in `apps/web/src/`. The paths below are relative to `apps/desktop/`.
+The website lives in `apps/web/src/`. The page in `pages/index.astro` uses the hand illustration in `Pinch.astro`. The demo in `Demo.astro` and `site.js` uses prepared examples so visitors can try word choice, sentence tone and paragraph length without a camera or an AI account. Switching modes restores the original example for that mode.
+
+The paths below are relative to `apps/desktop/`.
 
 | Area | Code |
 | --- | --- |
