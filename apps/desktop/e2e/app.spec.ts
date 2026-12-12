@@ -49,10 +49,11 @@ const askWords = (page: Page, cancelAfter?: number) => page.evaluate(async ({ se
     .then((r) => r.json() as Promise<unknown>).catch((e: Error) => e.name)
 }, { sentence: SENTENCE, cancelAfter })
 
-test('the app opens the editor, gets versions from the CLI, and has the text the next time', async ({ computer }) => {
+test('the app opens the editor filling the screen, gets versions from the CLI, and has the text the next time', async ({ computer }) => {
   computer.claude('cat > "$0.in"', `printf '%s' '${JSON.stringify({ structured_output: { alternatives: WORDS } })}'`)
   const page = await computer.open()
   await expect(page).toHaveTitle('Pinchword')
+  expect(await computer.app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isMaximized())).toBe(true)
   await page.getByLabel('Text').fill(SENTENCE)
   await page.getByRole('button', { name: 'Turn on camera' }).click()
   // The label only says this once the camera runs and the hand model has loaded from inside the app.
@@ -173,4 +174,27 @@ test('a Mac finds a newer signed version and offers the website, and ignores one
   await button(page).click()
   await expect.poll(() => computer.app!.evaluate(() => (globalThis as { opened?: string[] }).opened)).toEqual(['https://pinchword.test/#download'])
   downloads.close()
+})
+
+test('without a CLI the app sends people to the install guide in their browser, and finds the CLI when they come back', async ({ computer }) => {
+  const page = await computer.open()
+  const card = page.getByRole('region', { name: 'Install Claude Code or Codex' })
+  await expect(card).toBeVisible()
+  await computer.app!.evaluate(({ shell }) => {
+    const opened: string[] = ((globalThis as { opened?: string[] }).opened = [])
+    shell.openExternal = async (url: string) => void opened.push(url)
+  })
+  // A hand presses buttons from code, with no click behind it.
+  await card.getByRole('button', { name: 'Get Codex' }).evaluate((button) => (button as HTMLButtonElement).click())
+  // Any other address stays shut.
+  await page.evaluate(() => void window.open('https://example.com/', '_blank'))
+  await card.getByRole('button', { name: 'Get Claude Code' }).click()
+  await expect.poll(() => computer.app!.evaluate(() => (globalThis as { opened?: string[] }).opened))
+    .toEqual(['https://developers.openai.com/codex/cli', 'https://code.claude.com/docs/en/quickstart'])
+  expect(computer.app!.windows()).toHaveLength(1)
+
+  computer.claude('exit 0')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(card).toHaveCount(0)
+  await expect(page.getByText('Edit with your hands')).toBeVisible()
 })

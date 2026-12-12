@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { ProblemText } from '../components/ProblemText.tsx'
+import { openInstallPage } from '../lib/api.ts'
+import { CLI_NAMES } from '../lib/engines.ts'
 import { wordCount } from '../lib/doc.ts'
 import { Dial } from './dial.ts'
 import { isOriginal, optionOrder, replacementFor, TONE_LABELS, type Focus, type Kind } from './focusModel.ts'
@@ -101,11 +103,14 @@ export function FocusOptions({ focus, keep, preview, retry, leave }: FocusOption
     )
   }
   if (focus.status === 'failed' && focus.failure) {
+    const { cli } = focus.failure
+    const missing = focus.failure.problem === 'cliMissing'
     return (
       <div className="hm-card" role="alert">
         <ProblemText {...focus.failure} />
         <div className="hm-card-actions">
-          <button type="button" onClick={retry} className="hm-chip primary">Try again</button>
+          {missing && <button type="button" onClick={() => openInstallPage(cli)} className="hm-chip primary">Get {CLI_NAMES[cli]}</button>}
+          <button type="button" onClick={retry} className={missing ? 'hm-chip' : 'hm-chip primary'}>Try again</button>
           <button type="button" onClick={leave} className="hm-chip">Leave</button>
         </div>
       </div>

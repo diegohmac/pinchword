@@ -2,8 +2,9 @@ import { expect, test, type Page } from '@playwright/test'
 import type { HandFrame } from '../src/camera/gestures.ts'
 import { LEVEL_HOLD_MS } from '../src/hands/level.ts'
 import { wordCount } from '../src/lib/doc.ts'
+import { INSTALL_PAGES } from '../src/lib/engines.ts'
 import { makeHand } from '../src/hands/testHands.ts'
-import { handOver, holdShape, pointAt, pointAwayFromOptions, moveHand, openHands, pinch, sendFrames, sendHand, sendPoint, turnOptions, thumbsDown, OPTIONS_LEGEND, targetPoint } from './browseFixture.ts'
+import { handOver, holdShape, installPageFrom, pointAt, pointAwayFromOptions, moveHand, openHands, pinch, sendFrames, sendHand, sendPoint, turnOptions, thumbsDown, OPTIONS_LEGEND, targetPoint } from './browseFixture.ts'
 
 const SCRIPT = [
   'I used to replace my phone every single year. Everyone I knew was doing it, and the ads made the old one look basically broken.',
@@ -85,7 +86,7 @@ test('finger counts change the glow throughout the script at the same text size'
   }
   const originalBounds = await bounds()
 
-  await expect(legend).toHaveText('☝️ Words · ✌️ Sentences · 🖐 Paragraphs · 🤏 Pinch to open · 🤏↕ Pinch and drag to scroll')
+  await expect(legend).toHaveText('☝️ Words · ✌️ Sentences · 🖐 Paragraphs · 🤏 Pinch to open · 👉↕ Point at the top or bottom edge to scroll')
   await expect(lit).toHaveText('🖐 Paragraphs ·')
   await pointAt(page, paragraph(page, 'Last year'))
   await expect(glow(page)).toHaveText(/^Last year/)
@@ -155,7 +156,7 @@ test('a pinch resets the level hold and freezes the glow even as finger counts f
   await expect(currentLevel(page)).toHaveText('Sentences')
 })
 
-test('dragging a pinch moves the text with the hand', async ({ page }) => {
+test('pointing into the bottom edge scrolls the text after a moment, and nothing there opens', async ({ page }) => {
   const edits: string[] = []
   page.on('request', request => {
     if (/^\/api\/(variants|tone|words)$/.test(new URL(request.url()).pathname)) edits.push(request.url())
@@ -163,29 +164,58 @@ test('dragging a pinch moves the text with the hand', async ({ page }) => {
   await openHands(page, LONG_SCRIPT)
   const text = page.locator('.hm-text')
   const scrollTop = () => text.evaluate(el => el.scrollTop)
+  const up = page.locator('.hm-edge-up')
+  const down = page.locator('.hm-edge-down')
+  // At the top there's only more below.
+  await expect(up).toHaveCount(0)
+  await expect(down).toBeVisible()
+
+  await pointAt(page, paragraph(page, 'Paragraph 1 has'))
+  await expect(glow(page)).toHaveText(/^Paragraph 1 /)
+  const box = (await text.boundingBox())!
+  const edge = { x: box.x + box.width / 2, y: box.y + box.height - 4, shape: 'four' } as const
+
+  // Passing through doesn't scroll, but the glow lets go at once.
+  await sendPoint(page, edge)
+  await expect(glow(page)).toHaveCount(0)
+  await pointAt(page, paragraph(page, 'Paragraph 2 has'))
+  await page.waitForTimeout(400)
   expect(await scrollTop()).toBe(0)
 
-  const first = paragraph(page, 'Paragraph 1 has')
-  const next = paragraph(page, 'Paragraph 5 has')
-  await pointAt(page, first)
-  await expect(glow(page)).toHaveText(/^Paragraph 1 /)
-  const t = await page.evaluate(() => performance.now())
-  const hand = (cy: number, pinchRatio: number) => makeHand({ shape: 'pinch', cy, pinchRatio })
-  await sendFrames(page, [
-    { t, hands: [hand(0.65, 0.1)] },
-    { t: t + 20, hands: [hand(0.6, 0.1)] },
-    { t: t + 40, hands: [hand(0.5, 0.1)] },
-  ])
-  expect(await scrollTop()).toBe(200)
-  await expect(glow(page)).toHaveText(/^Paragraph 1 /)
-  await sendFrames(page, [{ t: t + 60, hands: [hand(0.55, 0.1)] }])
-  expect(await scrollTop()).toBe(100)
-  await sendFrames(page, [{ t: t + 80, hands: [hand(0.55, 0.5)] }])
-  await expect(label(page)).toHaveText('Browsing paragraphs')
-  expect(edits).toEqual([])
+  await sendPoint(page, edge)
+  await expect(down).toHaveAttribute('data-lit', '')
+  await expect.poll(scrollTop).toBeGreaterThan(100)
+  await expect(up).toBeVisible()
+  await pinch(page)
 
-  await pointAt(page, next)
-  await expect(glow(page)).toHaveText(/^Paragraph 5 /)
+  // Pointing back at the text stops it.
+  await sendPoint(page, { x: edge.x, y: box.y + box.height / 2, shape: 'four' })
+  await expect(down).not.toHaveAttribute('data-lit')
+  const stopped = await scrollTop()
+  await page.waitForTimeout(200)
+  expect(await scrollTop()).toBe(stopped)
+  await expect(glow(page)).toHaveCount(1)
+  expect(edits).toEqual([])
+})
+
+test('pointing above the text scrolls up at full speed, but the top bar buttons still come first', async ({ page }) => {
+  await openHands(page, LONG_SCRIPT)
+  const text = page.locator('.hm-text')
+  await text.evaluate(el => void (el.scrollTop = el.scrollHeight))
+  const scrollTop = () => text.evaluate(el => el.scrollTop)
+  const end = await scrollTop()
+  expect(end).toBeGreaterThan(1000)
+  const settings = page.getByRole('button', { name: 'Settings' })
+  const button = (await settings.boundingBox())!
+  await sendPoint(page, { x: button.x + button.width / 2, y: button.y + button.height / 2, shape: 'four' })
+  await expect(settings).toHaveAttribute('data-picked', '')
+  await page.waitForTimeout(400)
+  expect(await scrollTop()).toBe(end)
+
+  const box = (await text.boundingBox())!
+  await sendPoint(page, { x: box.x + 40, y: box.y - 10, shape: 'four' })
+  await expect(page.locator('.hm-edge-up')).toHaveAttribute('data-lit', '')
+  await expect.poll(scrollTop).toBeLessThan(end - 500)
 })
 
 test('overlapping pinches leave the browse level unchanged and open nothing', async ({ page }) => {
@@ -588,6 +618,9 @@ test('each failure says what to do about it', async ({ page }) => {
     problem = name
     await openWordOptions(page)
     await expect(card).toContainText(text)
+    const get = card.getByRole('button', { name: 'Get Claude Code' })
+    await expect(get).toHaveCount(name === 'cliMissing' ? 1 : 0)
+    if (name === 'cliMissing') expect(await installPageFrom(page, () => get.click())).toBe(INSTALL_PAGES.claude)
     await page.screenshot({ path: `test-results/shots/problem-${name}.png`, style: '.hm-video { visibility: hidden }' })
     await page.keyboard.press('Escape')
     await expect(card).toHaveCount(0)

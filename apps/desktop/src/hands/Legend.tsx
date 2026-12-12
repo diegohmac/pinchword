@@ -8,7 +8,7 @@ const browseItems: Item[] = [
   { icons: ['✌️'], text: 'Sentences', level: 'sentence' },
   { icons: ['🖐'], text: 'Paragraphs', level: 'paragraph' },
   { icons: ['🤏'], text: 'Pinch to open' },
-  { icons: ['🤏↕'], text: 'Pinch and drag to scroll' },
+  { icons: ['👉↕'], text: 'Point at the top or bottom edge to scroll' },
 ]
 
 function legendItems(items: Item[]) {

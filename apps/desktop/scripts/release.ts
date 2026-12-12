@@ -178,6 +178,12 @@ for (const upload of uploads(version, folder)) {
 
 // ---- check what people get ----------------------------------------------------------------------
 for (const upload of uploads(version, folder)) {
+  // Cloudflare compresses the records, and then answers without a size, so those are read whole.
+  if (upload.key.endsWith('.json')) {
+    const answer = await fresh(upload.key)
+    if (!answer.ok || (await answer.text()) !== readFileSync(upload.file, 'utf8')) problem(`${downloads}/${upload.key} isn’t the uploaded file (${answer.status}).`)
+    continue
+  }
   const answer = await fresh(upload.key, 'HEAD')
   const { size } = statSync(upload.file)
   if (!answer.ok || Number(answer.headers.get('content-length')) !== size) problem(`${downloads}/${upload.key} isn’t the uploaded file (${answer.status}).`)

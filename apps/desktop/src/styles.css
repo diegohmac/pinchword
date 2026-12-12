@@ -185,6 +185,17 @@ button { font: inherit; cursor: pointer; }
 .hm-card { padding: .7em .85em; font-size: .72em; line-height: 1.45; }
 .hm-pop-word .hm-card { max-width: 22em; }
 .hm-card-actions { display: flex; gap: 8px; margin-top: .7em; }
+/* Pointing into these scrolls the text (src/hands/edgeScroll.ts). Their height matches edgeSize. */
+.hm-edge { position: absolute; left: 0; right: 0; height: clamp(40px, 10vh, 96px); display: grid; place-items: center; pointer-events: none; z-index: 1; }
+.hm-edge-up { top: var(--hm-text-top); background: linear-gradient(var(--hm-bg) 15%, transparent); }
+.hm-edge-down { bottom: var(--hm-text-bottom); background: linear-gradient(transparent, var(--hm-bg) 85%); }
+.hm-edge span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; font-size: 13px; color: var(--hm-guide); opacity: .55; transition: opacity .15s, background .15s; }
+.hm-edge[data-lit] span { opacity: 1; color: var(--hm-on-marker); background: var(--hm-marker); box-shadow: 0 0 0 5px var(--hm-glow); }
+.hm-edge-up[data-lit] { background: linear-gradient(color-mix(in oklab, var(--hm-marker) 26%, transparent), color-mix(in oklab, var(--hm-marker) 16%, transparent) 60%, transparent); border-top: 2px solid var(--hm-marker); }
+.hm-edge-down[data-lit] { background: linear-gradient(transparent, color-mix(in oklab, var(--hm-marker) 16%, transparent) 40%, color-mix(in oklab, var(--hm-marker) 26%, transparent)); border-bottom: 2px solid var(--hm-marker); }
+/* Settings scrolls the same way. The line marks the edge that's scrolling. */
+.settings-panel[data-edge="up"] { box-shadow: inset 0 3px 0 var(--hm-marker, #f2cf45), 0 8px 28px rgb(0 0 0 / .18); }
+.settings-panel[data-edge="down"] { box-shadow: inset 0 -3px 0 var(--hm-marker, #f2cf45), 0 8px 28px rgb(0 0 0 / .18); }
 .hm-legend { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px 22px; padding: 10px 16px; font-size: .66em; color: var(--hm-guide); background: var(--hm-bg); border-top: 1px solid var(--hm-line); }
 .hm-legend-browse { column-gap: 8px; }
 .hm-legend b { color: var(--hm-guide); font-weight: normal; }
@@ -198,8 +209,8 @@ button { font: inherit; cursor: pointer; }
 .hm-explain p { margin: 6px 0 0; }
 /* A problem takes the place of the tracked hand. */
 .hm-problem { right: 16px; bottom: calc(var(--hm-text-bottom) + 8px); font-size: 14px; }
-.hm-actions { display: flex; gap: 8px; margin-top: 14px; }
-.hm-btn { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--hm-line); background: transparent; color: var(--hm-fg); }
+.hm-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.hm-btn { font: inherit; white-space: nowrap; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--hm-line); background: transparent; color: var(--hm-fg); }
 .hm-btn.primary { background: var(--hm-fg); color: var(--hm-bg); border-color: var(--hm-fg); }
 .hm button:focus-visible { outline: 2px solid var(--hm-marker); outline-offset: 2px; }
 /* ---- model settings ---- */
@@ -212,5 +223,7 @@ button { font: inherit; cursor: pointer; }
 .settings-panel .segs button.on { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
 .settings-panel .segs button:disabled { color: color-mix(in oklab, var(--muted-foreground) 60%, transparent); cursor: default; }
 .settings-panel .hint { font-size: 12px; color: var(--muted-foreground); margin: 6px 0 0; line-height: 1.45; }
+.settings-panel .hint.missing { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.settings-panel .hint.missing button { font: inherit; color: var(--foreground); padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; background: transparent; }
 .settings-panel .foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 18px; }
 .settings-panel .foot .hint { margin: 0; }

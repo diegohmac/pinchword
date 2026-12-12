@@ -1,6 +1,7 @@
 // Apps opened from the Dock or Finder get a bare PATH, without the folders where Claude Code and Codex
-// live. This asks the person's own shell for theirs, as a new terminal window would have it.
-import { spawn } from 'node:child_process'
+// live. This asks the person's own shell for theirs, as a new terminal window would have it. On Windows
+// every app starts with the full PATH, but keeps it, so a CLI installed later is found through the registry.
+import { execFile, spawn } from 'node:child_process'
 import { homedir, userInfo } from 'node:os'
 import { join } from 'node:path'
 
@@ -40,9 +41,31 @@ export const joinPaths = (fromShell: string | null, current: string, home = home
   [...new Set([...(fromShell ?? '').split(':'), join(home, '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin', ...current.split(':')])]
     .filter(Boolean).join(':')
 
-/** Makes the CLIs findable. Windows gives every app the full PATH already. */
-export async function findCliFolders(): Promise<void> {
-  if (process.platform === 'win32') return
+/** The value of `Path` in a `reg query` answer, with its %NAME% parts filled in from `env`. */
+export function registryPath(answer: string, env: NodeJS.ProcessEnv): string | null {
+  const value = /^\s*Path\s+REG_(?:EXPAND_)?SZ\s+(.*)$/im.exec(answer)?.[1]?.trim()
+  if (!value) return null
+  return value.replace(/%([^%;]+)%/g, (whole, name: string) => Object.entries(env).find(([key]) => key.toUpperCase() === name.toUpperCase())?.[1] ?? whole)
+}
+
+const readRegistryPath = (key: string) => new Promise<string | null>((resolve) => {
+  execFile('reg', ['query', key, '/v', 'Path'], { timeout: 5_000, windowsHide: true }, (error, out) => resolve(error ? null : registryPath(out, process.env)))
+})
+
+/** Adds the folders Windows has saved for new programs since this one started. */
+async function refreshWindowsPath() {
+  const saved = await Promise.all([
+    readRegistryPath('HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment'),
+    readRegistryPath('HKCU\\Environment'),
+  ])
+  const key = Object.keys(process.env).find((name) => name.toUpperCase() === 'PATH') ?? 'Path'
+  const folders = [...(process.env[key] ?? '').split(';'), ...saved.flatMap((path) => path?.split(';') ?? [])]
+  process.env[key] = [...new Set(folders.filter(Boolean))].join(';')
+}
+
+/** Makes the CLIs findable. Windows gives every app the full PATH at its start, so there it only looks again later. */
+export async function findCliFolders(again = false): Promise<void> {
+  if (process.platform === 'win32') return again ? refreshWindowsPath() : undefined
   const shell = process.env.SHELL || userInfo().shell || '/bin/zsh'
   process.env.PATH = joinPaths(await askShell(shell), process.env.PATH ?? '')
 }

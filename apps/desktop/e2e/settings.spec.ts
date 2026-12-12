@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { openHands, pinch, pointAt, sendHand, sendPoint, thumbsDown } from './browseFixture.ts'
+import { INSTALL_PAGES } from '../src/lib/engines.ts'
+import { installPageFrom, openHands, pinch, pointAt, sendPoint, thumbsDown } from './browseFixture.ts'
 
 test('settings pick the CLI, model, reasoning and speed, and every request carries them', async ({ page }) => {
   let fastChecks = 0
@@ -127,7 +128,7 @@ test('the hand can use everything in the top bar and Settings', async ({ page })
   expect(requests).not.toContain('/api/variants')
 })
 
-test('a pinch and drag scrolls Settings when it is taller than the window, and buttons out of view stay out of reach', async ({ page }) => {
+test('pointing into the bottom of Settings scrolls it when it is taller than the window, and buttons out of view stay out of reach', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 420 })
   await openHands(page, 'One two three.')
   await page.getByRole('button', { name: 'Settings' }).click()
@@ -137,9 +138,46 @@ test('a pinch and drag scrolls Settings when it is taller than the window, and b
   const box = (await done.boundingBox())!
   await sendPoint(page, { x: box.x + box.width / 2, y: Math.min(box.y, 415) })
   await expect(done).not.toHaveAttribute('data-picked')
-  await sendHand(page, { type: 'pinchDragStart', downAt: 0 })
-  await sendHand(page, { type: 'pinchDragMove', x: 0.5, y: 0.75 })
-  await sendHand(page, { type: 'pinchDragMove', x: 0.5, y: 0.3 })
-  await sendHand(page, { type: 'pinchDragEnd' })
+  const edge = (await panel.boundingBox())!
+  await sendPoint(page, { x: edge.x + edge.width / 2, y: edge.y + edge.height - 6 })
+  await expect(panel).toHaveAttribute('data-edge', 'down')
   await expect(done).toBeInViewport({ ratio: 1 })
+  // At the end it stops, and what's in the edge can be pressed again.
+  await expect(panel).not.toHaveAttribute('data-edge')
+  await sendPoint(page, { x: box.x + box.width / 2, y: (await done.boundingBox())!.y + 4 })
+  await expect(done).toHaveAttribute('data-picked', '')
+})
+
+test('without either CLI a card points to their install guides first, and goes once one is found', async ({ page }) => {
+  let installed = { claude: false, codex: false }
+  await page.route('**/api/settings', (r) => r.fulfill({ json: { installed } }))
+  await page.goto('/')
+  const card = page.getByRole('region', { name: 'Install Claude Code or Codex' })
+  await expect(card).toContainText('Neither is on this computer yet.')
+  // Hands can't open anything without a CLI, so the camera card waits.
+  await expect(page.getByText('Edit with your hands')).toHaveCount(0)
+  expect(await installPageFrom(page, () => card.getByRole('button', { name: 'Get Claude Code' }).click())).toBe(INSTALL_PAGES.claude)
+  expect(await installPageFrom(page, () => card.getByRole('button', { name: 'Get Codex' }).click())).toBe(INSTALL_PAGES.codex)
+
+  installed = { claude: true, codex: false }
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(card).toHaveCount(0)
+  await expect(page.getByText('Edit with your hands')).toBeVisible()
+
+  // Settings says when the picked CLI is the missing one.
+  await page.getByRole('button', { name: 'Not now' }).click()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  const panel = page.getByRole('dialog', { name: 'Model settings' })
+  await expect(panel).not.toContainText('isn’t installed')
+  await panel.getByRole('radio', { name: 'Codex' }).click()
+  await expect(panel).toContainText('Codex isn’t installed on this computer.')
+  expect(await installPageFrom(page, () => panel.getByRole('button', { name: 'Get Codex' }).click())).toBe(INSTALL_PAGES.codex)
+})
+
+test('Not now puts the install card away for this visit and shows the camera card', async ({ page }) => {
+  await page.route('**/api/settings', (r) => r.fulfill({ json: { installed: { claude: false, codex: false } } }))
+  await page.goto('/')
+  await page.getByRole('region', { name: 'Install Claude Code or Codex' }).getByRole('button', { name: 'Not now' }).click()
+  await expect(page.getByRole('region', { name: 'Install Claude Code or Codex' })).toHaveCount(0)
+  await expect(page.getByText('Edit with your hands')).toBeVisible()
 })

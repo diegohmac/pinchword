@@ -2,7 +2,7 @@ import type { Tone, ToneRequest, WordsRequest } from '../../server/rewrite.ts'
 import type { Direction } from './doc.ts'
 import type { Variant } from './edit.ts'
 
-import { checkSettings, DEFAULT_SETTINGS, PROBLEMS, type Cli, type EngineSettings, type Problem } from './engines.ts'
+import { checkSettings, DEFAULT_SETTINGS, INSTALL_PAGES, PROBLEMS, type Cli, type EngineSettings, type Problem } from './engines.ts'
 
 export type Provider = Cli
 
@@ -43,15 +43,25 @@ async function ask<T>(path: string, body: object, key: string, signal: AbortSign
   throw new RewriteError(problem, cli(), typeof data.error === 'string' ? data.error : `HTTP ${res.status}`)
 }
 
-/** The server's default settings, used until the writer picks their own. */
-export async function fetchDefaults(): Promise<EngineSettings> {
+/** Which CLIs this computer has. */
+export type Installed = Record<Cli, boolean>
+
+/** The server's default settings, used until the writer picks their own, and which CLIs it found. */
+export async function fetchSetup(): Promise<{ defaults: EngineSettings; installed: Installed | null }> {
   try {
     const res = await fetch('/api/settings')
-    const body = (await res.json()) as { defaults?: unknown }
-    return checkSettings(body.defaults) ?? DEFAULT_SETTINGS
+    const body = (await res.json()) as { defaults?: unknown; installed?: Partial<Installed> }
+    const { claude, codex } = body.installed ?? {}
+    const installed = typeof claude === 'boolean' && typeof codex === 'boolean' ? { claude, codex } : null
+    return { defaults: checkSettings(body.defaults) ?? DEFAULT_SETTINGS, installed }
   } catch {
-    return DEFAULT_SETTINGS
+    return { defaults: DEFAULT_SETTINGS, installed: null }
   }
+}
+
+/** Opens the CLI's official install guide in the browser. The app lets only these two addresses out. */
+export function openInstallPage(cli: Cli) {
+  window.open(INSTALL_PAGES[cli], '_blank', 'noopener,noreferrer')
 }
 
 /** Whether Claude's fast mode is on for this account. Asked once each time Pinchword runs. */

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { paragraphsOf, wordCount, type Draft } from '../lib/doc.ts'
+import { openInstallPage, type Installed } from '../lib/api.ts'
 import type { Cli } from '../lib/engines.ts'
 import { EXAMPLE } from '../lib/example.ts'
+import { areaOf, edgeAt, edgeSize, useEdgeScroll } from './edgeScroll.ts'
 import { EditText, type Caret } from './EditText.tsx'
 import { useDevHandsRecording } from './devHooks.ts'
 import { previewFor } from './focusModel.ts'
@@ -9,10 +11,11 @@ import { FocusOptions, useOptionDial } from './FocusOptions.tsx'
 import { FocusText } from './FocusText.tsx'
 import { HandBox } from './HandBox.tsx'
 import { Legend } from './Legend.tsx'
-import { toScreen, type HandPoint } from './pointer.ts'
+import type { HandPoint } from './pointer.ts'
 import { PointerDot } from './PointerDot.tsx'
 import type { HandsEvent } from './recognizer.ts'
 import { initialCamera, rememberCameraOn, type Camera } from './sessionFlow.ts'
+import { TextEdges } from './TextEdges.tsx'
 import { TopBar } from './TopBar.tsx'
 import { useBrowse } from './useBrowse.ts'
 import { useButtons } from './useButtons.ts'
@@ -22,6 +25,8 @@ import { useFocus } from './useFocus.ts'
 type Props = {
   draft: Draft
   provider: Cli
+  /** Which CLIs this computer has, or null when that isn't known. */
+  installed: Installed | null
   /** The writer typed, pasted or deleted. */
   onChange: (text: string) => void
   /** Writes a kept change if the paragraph still reads `before`. */
@@ -35,10 +40,13 @@ type Props = {
 }
 
 /** The one screen: a plain text editor, with the hands editing on top of it once the camera is on. */
-export function HandsMode({ draft, provider, onChange, onKeep, onOpenSettings, onCloseSettings, settingsOpen, children }: Props) {
+export function HandsMode({ draft, provider, installed, onChange, onKeep, onOpenSettings, onCloseSettings, settingsOpen, children }: Props) {
   const settingsOpenRef = useRef(settingsOpen)
   settingsOpenRef.current = settingsOpen
   const [camera, setCamera] = useState<Camera>(() => initialCamera())
+  // Without a CLI the hands can't open anything, so the card about installing one comes before the camera's.
+  const [installLater, setInstallLater] = useState(false)
+  const needsCli = installed !== null && !installed.claude && !installed.codex && !installLater
   const cameraOn = camera === 'on'
   const turnOnCamera = () => {
     rememberCameraOn()
@@ -57,29 +65,29 @@ export function HandsMode({ draft, provider, onChange, onKeep, onOpenSettings, o
   const browseKind = browse.level
   const buttons = useButtons()
   const screenRef = useRef<HTMLElement>(null)
-  const panelDrag = useRef<{ scrollTop: number; startY: number } | null>(null)
   const settingsPanel = () => screenRef.current?.querySelector<HTMLElement>('.settings-panel') ?? null
+  const edges = useEdgeScroll()
 
-  const scrollSettings = (ev: Extract<HandsEvent, { type: `pinchDrag${string}` }>) => {
-    const panel = settingsPanel()
-    if (!panel || ev.type !== 'pinchDragMove') {
-      panelDrag.current = null
-      return
+  /** Whether the hand is in an edge of what it can scroll: Settings while open, otherwise the text while browsing. */
+  const pointAtEdge = (event: HandPoint, panel: HTMLElement | null): boolean => {
+    const scroller = panel ?? (focusRef.current ? null : textRef.current)
+    let hit = scroller && !event.pinching ? edgeAt(areaOf(scroller), event, edgeSize(window.innerHeight), !panel) : null
+    // Past the text's border, the top bar's buttons come first.
+    if (hit && !panel) {
+      const { top, bottom } = scroller!.getBoundingClientRect()
+      if ((event.y < top || event.y > bottom) && buttons.point(event, screenRef.current ?? document)) hit = null
     }
-    const y = toScreen(ev).y * window.innerHeight
-    panelDrag.current ??= { scrollTop: panel.scrollTop, startY: y }
-    panel.scrollTop = panelDrag.current.scrollTop - (y - panelDrag.current.startY)
+    return edges.point(scroller, hit)
   }
 
   const handle = (ev: HandsEvent) => {
     if (!cameraOn) return
     const f = focusRef.current
     switch (ev.type) {
+      // A pinch that travels isn't a click, and does nothing else.
       case 'pinchDragStart':
       case 'pinchDragMove':
       case 'pinchDragEnd':
-        if (settingsOpenRef.current) scrollSettings(ev)
-        else if (!f) browse.scroll(ev)
         return
       case 'pinchTap': {
         // Only the pointing hand clicks, so the other hand can talk freely.
@@ -119,6 +127,7 @@ export function HandsMode({ draft, provider, onChange, onKeep, onOpenSettings, o
       buttons.lost()
       options.lost()
       browse.lost()
+      edges.stop()
       return
     }
     const panel = settingsPanel()
@@ -132,8 +141,15 @@ export function HandsMode({ draft, provider, onChange, onKeep, onOpenSettings, o
       else dot.style.transform = `translate3d(${event.x}px, ${event.y}px, 0) translate(-50%, -50%)`
     }
     if (turned !== null) {
+      edges.stop()
       // Until it turns, this can still be the start of a pinch, so the button under the hand stays lit.
       if (options.steppedSince(event.t)) buttons.lost()
+      return
+    }
+    // Nothing in an edge lights up, so pinching there opens and presses nothing.
+    if (pointAtEdge(event, panel)) {
+      buttons.lost()
+      browse.clear()
       return
     }
     const onButton = buttons.point(event, panel ?? screenRef.current ?? document)
@@ -199,12 +215,26 @@ export function HandsMode({ draft, provider, onChange, onKeep, onOpenSettings, o
         )}
       </div>
 
+      {cameraOn && !focus && <TextEdges textRef={textRef} content={draft.text}
+        lit={edges.lit?.element === textRef.current ? edges.lit.edge : null} />}
       <HandBox on={cameraOn} cam={cam} hand={hand} videoRef={videoRef} canvasRef={canvasRef} retry={retry} />
       {cameraOn && <PointerDot ref={dotRef} />}
       {cameraOn && <Legend focus={focus} browseKind={browseKind} settingsOpen={settingsOpen} grabbed={options.grabbed} />}
       {children}
 
-      {camera === 'card' && (
+      {needsCli && (
+        <div className="hm-explain" role="region" aria-label="Install Claude Code or Codex">
+          <b>Install Claude Code or Codex</b>
+          <p>Pinchword writes its versions with Claude Code or Codex, through your own account. Neither is on this computer yet.</p>
+          <p>Install one and sign in once in a terminal. Pinchword finds it when you come back.</p>
+          <div className="hm-actions">
+            <button className="hm-btn primary" onClick={() => openInstallPage('claude')}>Get Claude Code</button>
+            <button className="hm-btn" onClick={() => openInstallPage('codex')}>Get Codex</button>
+            <button className="hm-btn" onClick={() => setInstallLater(true)}>Not now</button>
+          </div>
+        </div>
+      )}
+      {camera === 'card' && !needsCli && (
         <div className="hm-explain" role="region" aria-label="Edit with your hands">
           <b>Edit with your hands</b>
           <p>Your camera turns on so Pinchword can follow your hands. Video never leaves this computer.</p>

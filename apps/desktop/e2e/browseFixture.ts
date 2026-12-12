@@ -106,3 +106,15 @@ export async function pinch(page: Page, pointing = true) {
 export const thumbsDown = (page: Page) => sendHand(page, { type: 'thumbsDown' })
 
 export const OPTIONS_LEGEND = '🖐 Open your hand · ↻ Grab and turn to explore · 🤏 Pinch to keep · 👎 Thumbs down to leave'
+
+/** The address a click opens in a new window. The page itself is never fetched. */
+export async function installPageFrom(page: Page, click: () => Promise<void>): Promise<string> {
+  await page.context().route(/^https:\/\/(code\.claude\.com|developers\.openai\.com)\//, route => route.fulfill({ body: '' }))
+  const opened = page.context().waitForEvent('page')
+  await click()
+  const tab = await opened
+  await tab.waitForLoadState()
+  const url = tab.url()
+  await tab.close()
+  return url
+}

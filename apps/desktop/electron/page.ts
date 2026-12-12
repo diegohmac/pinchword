@@ -25,7 +25,7 @@ export function fileFor(path: string): string | null {
  * on a request, but it does close the stream, and that's what stops the CLI. The status is sent before the
  * answer is known, so a failure is told by the answer itself.
  */
-function ask(request: Request, path: string, ready: Promise<unknown>): Response {
+function ask(request: Request, path: string, ready: () => Promise<unknown>): Response {
   const cancel = new AbortController()
   const type = request.headers.get('content-type')
   const body = new ReadableStream<Uint8Array>({
@@ -34,7 +34,7 @@ function ask(request: Request, path: string, ready: Promise<unknown>): Response 
       // Space before JSON means nothing, and it opens the stream right away.
       write(' ')
       const sent = request.text()
-      await ready
+      await ready()
       const reply = await answer({ method: request.method, path, type, body: () => sent }, cancel.signal, (message) => console.warn(message))
       if (cancel.signal.aborted) return
       write(JSON.stringify(reply.body))
@@ -59,8 +59,8 @@ function update(request: Request, updates: PageUpdates | undefined): Response {
   return json({ ok: true })
 }
 
-/** Answers everything the window loads. Requests for versions wait for `ready`. */
-export const pageServer = (folder: string, ready: Promise<unknown>, updates?: PageUpdates) => async (request: Request): Promise<Response> => {
+/** Answers everything the window loads. Requests to the app wait for `ready`, which finds the CLIs. */
+export const pageServer = (folder: string, ready: () => Promise<unknown>, updates?: PageUpdates) => async (request: Request): Promise<Response> => {
   const { host, pathname } = new URL(request.url)
   if (host === 'pinchword' && pathname === '/api/update') return update(request, updates)
   if (host === 'pinchword' && pathname.startsWith('/api/')) return ask(request, pathname, ready)

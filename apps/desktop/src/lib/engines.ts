@@ -4,6 +4,8 @@
 export type Cli = 'claude' | 'codex'
 export const CLI_NAMES: Record<Cli, string> = { claude: 'Claude Code', codex: 'Codex' }
 export const SIGN_IN_COMMANDS: Record<Cli, string> = { claude: 'claude auth login', codex: 'codex login' }
+/** Each CLI's official install guide. The app opens these two addresses in the browser, and nothing else. */
+export const INSTALL_PAGES: Record<Cli, string> = { claude: 'https://code.claude.com/docs/en/quickstart', codex: 'https://developers.openai.com/codex/cli' }
 
 /** Why there are no versions. */
 export const PROBLEMS = ['signIn', 'cliMissing', 'limit', 'failed'] as const

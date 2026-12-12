@@ -3,7 +3,8 @@
 import { app, autoUpdater, BrowserWindow, Menu, nativeTheme, protocol, session, shell, systemPreferences, type MenuItemConstructorOptions } from 'electron'
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
-import { anyRuns, stopRuns } from '../server/cli.ts'
+import { anyRuns, resolveCli, stopRuns } from '../server/cli.ts'
+import { INSTALL_PAGES } from '../src/lib/engines.ts'
 import { stageWithSquirrel } from './macUpdate.ts'
 import { ORIGIN, pageServer } from './page.ts'
 import publicKey from './release-public.pem?raw'
@@ -102,7 +103,8 @@ function menu() {
 
 function openWindow() {
   const window = new BrowserWindow({
-    title: 'Pinchword', width: 1200, height: 840, minWidth: 480, minHeight: 400,
+    // Shown once it fills the screen, so it doesn't appear small first. The size is where un-maximizing returns to.
+    title: 'Pinchword', width: 1200, height: 840, minWidth: 480, minHeight: 400, show: false,
     // The page's own paper, so the window doesn't flash while it loads.
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#16171a' : '#fbfaf6',
     // On Windows the menu shows when Alt is pressed.
@@ -112,7 +114,11 @@ function openWindow() {
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: !app.isPackaged, spellcheck: mac },
   })
   const { webContents } = window
-  webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  // The page can't leave the app. It can only ask for a CLI's install guide, which opens in the browser.
+  webContents.setWindowOpenHandler(({ url }) => {
+    if (Object.values(INSTALL_PAGES).includes(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
   webContents.on('will-navigate', (event) => ours(event.url) || event.preventDefault())
   // Electron has no right click menu of its own.
   webContents.on('context-menu', (_event, { editFlags, isEditable, selectionText, misspelledWord, dictionarySuggestions }) => {
@@ -124,6 +130,8 @@ function openWindow() {
       { type: 'separator' }, { role: 'selectAll' },
     ]).popup({ window })
   })
+  window.maximize()
+  window.show()
   void window.loadURL(`${origin}/`)
 }
 
@@ -146,7 +154,16 @@ else {
     event.preventDefault()
     void stopRuns().then(() => setImmediate(() => app.quit()))
   })
-  const ready = app.isPackaged ? findCliFolders() : Promise.resolve()
+  // Requests to the app wait for the shell's PATH. Coming back to the window asks again while a CLI is
+  // missing, since installing one can add a folder, but not more than every 10 seconds.
+  let cliFolders = app.isPackaged ? findCliFolders() : Promise.resolve()
+  let askedAt = Date.now()
+  app.on('browser-window-focus', () => {
+    if (!app.isPackaged || Date.now() - askedAt < 10_000 || (resolveCli('claude') && resolveCli('codex'))) return
+    askedAt = Date.now()
+    cliFolders = cliFolders.then(() => findCliFolders(true))
+  })
+  const ready = () => cliFolders
   void app.whenReady().then(() => {
     if (mac && devIcon) app.dock?.setIcon(devIcon)
     updates = startUpdates()

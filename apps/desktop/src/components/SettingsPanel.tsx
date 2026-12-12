@@ -1,9 +1,12 @@
 import { useEffect } from 'react'
 import { DATA_NOTE } from '../lib/dataNote.ts'
+import { openInstallPage, type Installed } from '../lib/api.ts'
 import { adjustSettings, CLI_NAMES, EFFORTS, MODELS, type EngineSettings } from '../lib/engines.ts'
 
 type Props = {
   settings: EngineSettings
+  /** Which CLIs this computer has, or null when that isn't known. */
+  installed: Installed | null
   /** Whether Claude's fast mode is on for this account; null while it's being checked. */
   claudeFast: boolean | null
   onChange: (s: EngineSettings) => void
@@ -15,7 +18,7 @@ const SPEED_HINT = {
   codex: 'Fast is 1.5 to 2 times quicker, and with most models uses more of your plan.',
 }
 
-export function SettingsPanel({ settings, claudeFast, onChange, onClose }: Props) {
+export function SettingsPanel({ settings, installed, claudeFast, onChange, onClose }: Props) {
   const model = MODELS[settings.cli].find((m) => m.id === settings.model)
   const canFast = !!model?.fast && (settings.cli === 'codex' || claudeFast === true)
   const set = (patch: Partial<EngineSettings>) => onChange(adjustSettings(settings, patch))
@@ -55,6 +58,12 @@ export function SettingsPanel({ settings, claudeFast, onChange, onClose }: Props
       <div className="row">
         <span className="lbl">Write versions with</span>
         {seg(settings.cli, [{ id: 'claude', label: CLI_NAMES.claude }, { id: 'codex', label: CLI_NAMES.codex }], (cli) => set({ cli }), 'Write versions with')}
+        {installed?.[settings.cli] === false && (
+          <p className="hint missing">
+            {CLI_NAMES[settings.cli]} isn’t installed on this computer.
+            <button type="button" onClick={() => openInstallPage(settings.cli)}>Get {CLI_NAMES[settings.cli]}</button>
+          </p>
+        )}
       </div>
       <div className="row">
         <span className="lbl">Model</span>

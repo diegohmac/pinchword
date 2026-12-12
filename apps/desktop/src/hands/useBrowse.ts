@@ -4,11 +4,8 @@ import { segment } from '../lib/segment.ts'
 import { browseTargetId } from './BrowseText.tsx'
 import type { Kind, Unit } from './focusModel.ts'
 import { levelFromShape, type LevelHold } from './level.ts'
-import { toScreen, type HandPoint } from './pointer.ts'
-import type { HandsEvent } from './recognizer.ts'
+import type { HandPoint } from './pointer.ts'
 import { clipTargets, EMPTY_TARGET_PICK, freezeTargetPick, pickWhilePointing, type PointTarget } from './targets.ts'
-
-type DragGesture = Extract<HandsEvent, { type: 'pinchDragStart' | 'pinchDragMove' | 'pinchDragEnd' }>
 
 const INITIAL_LEVEL = 'paragraph'
 
@@ -21,11 +18,9 @@ export function useBrowse(paragraphs: readonly Paragraph[], active: boolean, tex
   const levelHold = useRef<LevelHold>({ wanted: INITIAL_LEVEL, hold: null })
   const pendingPoint = useRef<HandPoint | null>(null)
   const measuredLevel = useRef<Kind | null>(null)
-  const drag = useRef<{ scrollTop: number; startY: number | null } | null>(null)
   const units = useRef(new Map<string, Unit>())
   const targets = useRef<PointTarget[]>([])
   const scrollPosition = useRef(0)
-  const measureTargets = useRef<(() => void) | null>(null)
 
   const updatePick = useCallback((event: HandPoint) => {
     const previous = targetPick.current
@@ -66,7 +61,6 @@ export function useBrowse(paragraphs: readonly Paragraph[], active: boolean, tex
     for (const child of text.children) observer.observe(child)
     text.addEventListener('scroll', measure)
     window.addEventListener('resize', measure)
-    measureTargets.current = measure
     measure()
     measuredLevel.current = level
     if (pendingPoint.current) {
@@ -77,31 +71,31 @@ export function useBrowse(paragraphs: readonly Paragraph[], active: boolean, tex
       observer.disconnect()
       text.removeEventListener('scroll', measure)
       window.removeEventListener('resize', measure)
-      measureTargets.current = null
       measuredLevel.current = null
-      drag.current = null
       hasPointed.current = false
       targetPick.current = EMPTY_TARGET_PICK
       setPicked(null)
     }
   }, [active, level, paragraphs, textRef, updatePick])
 
-  function endDrag() {
-    if (!drag.current) return
-    drag.current = null
-    measureTargets.current?.()
-  }
-
   function lost() {
     levelHold.current.hold = null
     targetPick.current = freezeTargetPick(targetPick.current)
     hasPointed.current = false
     pendingPoint.current = null
-    endDrag()
+  }
+
+  /** Nothing glows, while the hand is somewhere a pinch shouldn't open anything. */
+  function clear() {
+    levelHold.current.hold = null
+    pendingPoint.current = null
+    if (targetPick.current.id === null) return
+    targetPick.current = EMPTY_TARGET_PICK
+    setPicked(null)
   }
 
   function point(event: HandPoint) {
-    if (!active || drag.current) return
+    if (!active) return
     const previous = levelHold.current
     const next = levelFromShape(previous, event.shape, event.pinching, event.t)
     levelHold.current = next
@@ -116,29 +110,11 @@ export function useBrowse(paragraphs: readonly Paragraph[], active: boolean, tex
     if (measuredLevel.current === level) updatePick(event.pinching ? { ...event, shape: null } : event)
   }
 
-  function scroll(event: DragGesture) {
-    const text = textRef.current
-    if (!active || !text) return
-    if (event.type === 'pinchDragEnd') return endDrag()
-    if (event.type === 'pinchDragStart') {
-      levelHold.current.hold = null
-      targetPick.current = freezeTargetPick(targetPick.current)
-      drag.current = { scrollTop: text.scrollTop, startY: null }
-      return
-    }
-    const start = drag.current
-    if (!start) return
-    const { y } = toScreen(event)
-    // The first move is the position where the drag crossed its threshold.
-    start.startY ??= y
-    text.scrollTop = start.scrollTop - (y - start.startY) * window.innerHeight
-  }
-
   function pickedUnit(): Unit | null {
     const id = targetPick.current.id
-    if (!active || !hasPointed.current || id === null || measuredLevel.current !== level || drag.current) return null
+    if (!active || !hasPointed.current || id === null || measuredLevel.current !== level) return null
     return units.current.get(id) ?? null
   }
 
-  return { level, segments, picked, lost, point, scroll, pickedUnit }
+  return { level, segments, picked, lost, clear, point, pickedUnit }
 }

@@ -1,7 +1,7 @@
 // What the page can ask for. Electron answers these addresses in the app, and Vite answers them in `pnpm dev`
 // and the browser tests, so neither knows how a version is made.
 import { checkSettings } from '../src/lib/engines.ts'
-import { claudeFastAvailable, CliProblem } from './cli.ts'
+import { claudeFastAvailable, CliProblem, resolveCli } from './cli.ts'
 import {
   defaultSettings, generateTones, generateVariants, generateWords, parseRequest, parseToneRequest, parseWordsRequest,
 } from './rewrite.ts'
@@ -14,7 +14,10 @@ const BODY_LIMIT = 100_000
 
 /** Answers one request. A cancelled one stops its CLI first, and its answer goes nowhere. */
 export async function answer({ method, path, type, body }: Ask, signal: AbortSignal, warn: (message: string) => void): Promise<Answer> {
-  if (method === 'GET' && path === '/api/settings') return { status: 200, body: { defaults: defaultSettings() } }
+  if (method === 'GET' && path === '/api/settings') {
+    const installed = { claude: resolveCli('claude') !== null, codex: resolveCli('codex') !== null }
+    return { status: 200, body: { defaults: defaultSettings(), installed } }
+  }
   if (method !== 'POST' || !POSTS.includes(path)) return { status: 404, body: { error: 'Not found.' } }
   if (!type?.startsWith('application/json')) return { status: 403, body: { error: 'Requests must come from this page.' } }
   try {
