@@ -1,0 +1,10 @@
+// The website. Static files only: no Worker script runs, Cloudflare serves apps/web/dist/. `pnpm deploy:web` and
+// Cloudflare's own builds both run `wrangler deploy` here, which builds the site first.
+// The domain must match distribution.json.
+{
+  "name": "pinchword-website",
+  "compatibility_date": "2026-11-24",
+  "build": { "command": "pnpm --filter pinchword-web build" },
+  "assets": { "directory": "./apps/web/dist" },
+  "routes": [{ "pattern": "pinchword.com", "custom_domain": true }]
+}

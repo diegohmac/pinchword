@@ -12,7 +12,7 @@
     "typecheck": "pnpm -r run typecheck",
     "test": "pnpm -r run test",
     "e2e": "pnpm -r --workspace-concurrency=1 run e2e",
-    "deploy:web": "pnpm --filter pinchword-web build && wrangler deploy --config apps/web/wrangler.jsonc",
+    "deploy:web": "wrangler deploy",
     "bump": "node apps/desktop/scripts/bump.ts",
     "release": "node apps/desktop/scripts/release.ts",
     "ship": "node apps/desktop/scripts/ship.ts",

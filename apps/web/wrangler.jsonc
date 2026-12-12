@@ -1,8 +1,0 @@
-// `pnpm deploy:web` from the repo root. Static files only: no Worker script runs, Cloudflare serves dist/.
-// The domain must match distribution.json.
-{
-  "name": "pinchword-website",
-  "compatibility_date": "2026-11-24",
-  "assets": { "directory": "./dist" },
-  "routes": [{ "pattern": "pinchword.com", "custom_domain": true }]
-}

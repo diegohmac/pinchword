@@ -10,3 +10,4 @@ release
 .astro
 /apps/web/public/download/
 .secrets
+.wrangler
