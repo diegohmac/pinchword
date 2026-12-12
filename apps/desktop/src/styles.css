@@ -91,6 +91,7 @@ button:focus-visible { outline: 2px solid var(--hm-fg); outline-offset: 2px; }
 .hm-legend { display: grid; gap: 4px; }
 .hm-legend > div { display: flex; align-items: center; gap: 13px; min-height: 49px; padding: 7px 10px; border-radius: 9px; }
 .hm-legend .hm-icon { width: 27px; height: 27px; }
+.hm-legend-note { display: block; margin-top: 2px; color: var(--hm-guide); font-size: min(1em, 13px); font-weight: 400; }
 .hm-legend small { color: var(--hm-guide); margin-left: auto; white-space: nowrap; font-size: 12px; font-weight: 400; }
 .hm-legend .now { background: var(--hm-glow); font-weight: 600; }
 .hm-legend [data-section] { border-top: 1px solid var(--hm-line); border-radius: 0; margin-top: 12px; padding-top: 19px; }
@@ -182,14 +183,11 @@ button:focus-visible { outline: 2px solid var(--hm-fg); outline-offset: 2px; }
 .hm-card { padding: 14px 16px; font-size: 14px; line-height: 1.45; }
 .hm-pop-word .hm-card { max-width: 32em; }
 .hm-card-actions { margin-top: 10px; }
-/* A fist in these scrolls the text (src/hands/edgeScroll.ts). Their height matches edgeSize. */
+/* Show where there is more text without covering the pointing layer. */
 .hm-edge { position: absolute; left: 0; right: 0; height: clamp(40px, 10vh, 96px); display: grid; place-items: center; pointer-events: none; z-index: 1; }
 .hm-edge-up { top: 0; background: linear-gradient(var(--hm-bg) 15%, transparent); }
 .hm-edge-down { bottom: 0; background: linear-gradient(transparent, var(--hm-bg) 85%); }
-.hm-edge span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; font-size: 13px; color: var(--hm-guide); opacity: .55; transition: opacity .15s, background .15s; }
-.hm-edge[data-lit] span { opacity: 1; color: var(--hm-on-marker); background: var(--hm-marker); box-shadow: 0 0 0 5px var(--hm-glow); }
-.hm-edge-up[data-lit] { background: linear-gradient(color-mix(in oklab, var(--hm-marker) 26%, transparent), color-mix(in oklab, var(--hm-marker) 16%, transparent) 60%, transparent); border-top: 2px solid var(--hm-marker); }
-.hm-edge-down[data-lit] { background: linear-gradient(transparent, color-mix(in oklab, var(--hm-marker) 16%, transparent) 40%, color-mix(in oklab, var(--hm-marker) 26%, transparent)); border-bottom: 2px solid var(--hm-marker); }
+.hm-edge span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; font-size: 13px; color: var(--hm-guide); opacity: .55; }
 
 /* The sheet scrolls independently so its gesture instructions stay in view. */
 .hm-settings {
@@ -198,8 +196,6 @@ button:focus-visible { outline: 2px solid var(--hm-fg); outline-offset: 2px; }
   background: var(--hm-surface); box-shadow: -12px 0 40px rgb(24 19 3 / .07);
 }
 .settings-panel { position: relative; z-index: 1; flex: 1; overflow-y: auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; }
-.settings-panel[data-edge="up"] { box-shadow: inset 0 3px var(--hm-marker); }
-.settings-panel[data-edge="down"] { box-shadow: inset 0 -3px var(--hm-marker); }
 .settings-panel h3 { margin-bottom: 2px; }
 .settings-panel .lbl { display: block; font-weight: 600; margin-bottom: 6px; }
 .settings-panel .segs, .settings-panel .missing { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
@@ -221,10 +217,23 @@ button:focus-visible { outline: 2px solid var(--hm-fg); outline-offset: 2px; }
   .hm-camera-on { margin-right: 3px; }
   .hm-side { padding: 14px; }
   .hm-peek { max-width: 220px; margin-inline: auto; }
-  .hm-legend > div { min-height: 36px; padding: 5px 8px; gap: 9px; }
-  .hm-legend .hm-icon { width: 23px; height: 23px; }
+  .hm-settings .hm-legend > div { min-height: 36px; }
+  .hm-settings .hm-icon { width: 23px; height: 23px; }
+}
+
+@media (max-width: 860px), (max-height: 750px) {
+  .hm-side .hm-legend > div { min-height: 36px; padding: 5px 8px; gap: 9px; }
+  .hm-side .hm-icon { width: 23px; height: 23px; }
   .hm-legend [data-section] { margin-top: 5px; padding-top: 9px; }
   .hm-label, .hm-guidance { margin-block: 10px; }
+}
+
+/* Keep the last instruction in view just before the guide moves below the draft. */
+@media (min-width: 801px) and (511px <= height <= 590px) {
+  .hm-guidance { margin-bottom: 0; }
+  .hm-side .hm-legend { gap: 1px; line-height: 1.3; }
+  .hm-side .hm-legend > div { min-height: 27px; padding-block: 2px; }
+  .hm-side .hm-legend [data-section] { margin-top: 3px; padding-top: 5px; }
 }
 
 /* At compact sizes the panel takes its own row, outside the document's scrollport. */

@@ -8,7 +8,7 @@ export type ViewportPoint = Point & { t: number }
 /** Where the knuckles really are, unfiltered and past the screen edges too. `size` is the palm length in the same units. */
 export type HandMotion = Point & { size: number }
 /**
- * `pinch` runs from 0 (thumb and fingers apart) to 1 (touching), for the ring's feedback. `fist` starts a scroll at an edge, and the scroll goes on until `open`, a finger held out.
+ * `pinch` runs from 0 (thumb and fingers apart) to 1 (touching), for the ring's feedback. `fist` starts scrolling, and pointing resumes on `open`, a finger held out.
  * `hand` is what the dial reads.
  */
 export type HandPoint = ViewportPoint & { shape: LevelShape; pinching: boolean; pinch: number; fist: boolean; open: boolean; hand?: Hand }

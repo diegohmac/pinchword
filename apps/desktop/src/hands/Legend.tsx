@@ -32,22 +32,31 @@ export function ModeLabel({ focus, browseKind }: Mode) {
   return <div className="hm-label">{label}</div>
 }
 
-type Item = { icon: IconName; text: string; fingers?: string; section?: boolean }
+type Item = { icon: IconName; text: string; fingers?: string; section?: boolean; note?: string }
 const browse: Item[] = [
   { icon: 'word', text: 'Words', fingers: '1 finger' },
   { icon: 'sentence', text: 'Sentences', fingers: '2 fingers' },
   { icon: 'paragraph', text: 'Paragraphs', fingers: '4 fingers' },
   { icon: 'pinch', text: 'Pinch to open', section: true },
-  { icon: 'scroll', text: 'Make a fist at the top or bottom to scroll' },
+  { icon: 'fist', text: 'Make a fist to scroll', note: 'Move it up or down. Open your hand to stop.' },
 ]
+const turn: Item = { icon: 'turn', text: 'Turn your wrist to preview options' }
 
-function legendItems(items: Item[], level?: Kind) {
+function legendItems(items: Item[], activeIcon?: IconName) {
   return (
     <div className="hm-legend">
-      {items.map(({ icon, text, fingers, section }) => (
-        <div key={text} className={icon === level ? 'now' : undefined} data-section={section}>
+      {items.map(({ icon, text, fingers, section, note }) => (
+        <div key={text} className={icon === activeIcon ? 'now' : undefined} data-section={section}>
           <Icon name={icon} />
-          <span data-level={fingers ? icon : undefined}>{text}</span>
+          <span data-level={fingers ? icon : undefined}>
+            {text}
+            {note && (
+              <>
+                {' '}
+                <span className="hm-legend-note">{note}</span>
+              </>
+            )}
+          </span>
           {fingers && <small>{fingers}</small>}
         </div>
       ))}
@@ -63,19 +72,24 @@ export function SettingsLegend() {
   ])
 }
 
-export function Legend({ focus, browseKind, grabbed }: Mode & { grabbed: boolean }) {
-  if (!focus) return legendItems(browse, browseKind)
+export function Legend({ focus, browseKind, grabbed, scrolling }: Mode & { grabbed: boolean; scrolling: boolean }) {
+  if (!focus) return legendItems(browse, scrolling ? 'fist' : browseKind)
   const leave: Item = { icon: 'down', text: 'Thumbs down to leave' }
   if (focus.status === 'loading') return legendItems([leave])
   if (focus.status === 'failed') return legendItems([{ icon: 'pinch', text: 'Pinch to try again' }, leave])
-  if (grabbed) return legendItems([
-    { icon: 'turn', text: 'Turn to explore' },
-    { icon: 'paragraph', text: 'Open your hand to let go' },
-    { icon: 'pinch', text: 'Pinch to keep', section: true },
-  ])
+  if (grabbed)
+    return legendItems(
+      [
+        turn,
+        { icon: 'paragraph', text: 'Open your hand to let go' },
+        { icon: 'pinch', text: 'Pinch to keep', section: true },
+      ],
+      turn.icon,
+    )
   return legendItems([
-    { icon: 'paragraph', text: 'Open your hand' },
-    { icon: 'turn', text: 'Grab and turn to explore' },
+    { icon: 'paragraph', text: 'Open your hand fully' },
+    { icon: 'grab', text: 'Curl your fingers as if holding a knob' },
+    turn,
     { icon: 'pinch', text: 'Pinch to keep', section: true },
     leave,
   ])

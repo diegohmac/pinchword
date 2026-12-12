@@ -105,7 +105,13 @@ export async function pinch(page: Page, pointing = true) {
 /** A held thumbs down: the only way out by hand. */
 export const thumbsDown = (page: Page) => sendHand(page, { type: 'thumbsDown' })
 
-export const OPTIONS_LEGEND = ['Open your hand', 'Grab and turn to explore', 'Pinch to keep', 'Thumbs down to leave']
+export const OPTIONS_LEGEND = [
+  'Open your hand fully',
+  'Curl your fingers as if holding a knob',
+  'Turn your wrist to preview options',
+  'Pinch to keep',
+  'Thumbs down to leave',
+]
 
 /** The address a click opens in a new window. The page itself is never fetched. */
 export async function installPageFrom(page: Page, click: () => Promise<void>): Promise<string> {

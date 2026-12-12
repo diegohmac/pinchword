@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { INSTALL_PAGES } from '../src/lib/engines.ts'
-import { installPageFrom, openHands, pinch, pointAt, sendPoint, thumbsDown } from './browseFixture.ts'
+import { installPageFrom, openHands, pinch, pointAt, sendPoint, targetPoint, thumbsDown } from './browseFixture.ts'
 
 test('settings pick the CLI, model, reasoning and speed, and every request carries them', async ({ page }) => {
   let fastChecks = 0
@@ -128,24 +128,42 @@ test('the hand can use everything in the top bar and Settings', async ({ page })
   expect(requests).not.toContain('/api/variants')
 })
 
-test('a fist at the bottom of Settings scrolls it when it is taller than the window, and buttons out of view stay out of reach', async ({ page }) => {
-  await page.setViewportSize({ width: 900, height: 420 })
-  await openHands(page, 'One two three.')
+test('moving a fist scrolls Settings alone and opening the hand makes Done reachable', async ({ page }) => {
+  const height = 420
+  await page.setViewportSize({ width: 900, height })
+  await openHands(page, 'One two three.\n\n'.repeat(28).trimEnd())
+  const text = page.locator('.hm-text')
+  expect(await text.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0)
   await page.getByRole('button', { name: 'Settings' }).click()
   const panel = page.getByRole('dialog', { name: 'Model settings' })
   const done = panel.getByRole('button', { name: 'Done' })
   await expect(done).not.toBeInViewport()
-  const box = (await done.boundingBox())!
-  await sendPoint(page, { x: box.x + box.width / 2, y: Math.min(box.y, 415) })
+  const hiddenDone = await targetPoint(done)
+  await sendPoint(page, { ...hiddenDone, y: Math.min(hiddenDone.y, height - 5), open: true })
   await expect(done).not.toHaveAttribute('data-picked')
-  const edge = (await panel.boundingBox())!
-  await sendPoint(page, { x: edge.x + edge.width / 2, y: edge.y + edge.height - 6, fist: true })
-  await expect(panel).toHaveAttribute('data-edge', 'down')
+
+  const scrollTop = () => panel.evaluate(el => el.scrollTop)
+  const distance = await panel.evaluate(el => el.scrollHeight - el.clientHeight)
+  const halfway = Math.floor(distance / 2)
+  // End the move where Done will be when scrolled into view.
+  const end = { x: hiddenDone.x, y: hiddenDone.y - distance }
+  const start = { ...end, y: end.y - distance }
+  await sendPoint(page, { ...start, fist: true })
+  expect(await scrollTop()).toBe(0)
+  await sendPoint(page, { ...start, y: start.y + halfway, fist: true })
+  expect(await scrollTop()).toBe(halfway)
+  await sendPoint(page, { ...end, fist: true })
+  expect(await scrollTop()).toBe(distance)
+  expect(await text.evaluate(el => el.scrollTop)).toBe(0)
   await expect(done).toBeInViewport({ ratio: 1 })
-  // At the end it stops, and what's in the edge can be pressed again.
-  await expect(panel).not.toHaveAttribute('data-edge')
-  await sendPoint(page, { x: box.x + box.width / 2, y: (await done.boundingBox())!.y + 4 })
+  await expect(page.locator('[data-picked]')).toHaveCount(0)
+  await pinch(page)
+  await expect(panel).toBeVisible()
+
+  await sendPoint(page, { ...end, open: true })
   await expect(done).toHaveAttribute('data-picked', '')
+  await pinch(page)
+  await expect(panel).toHaveCount(0)
 })
 
 test('without either CLI a card points to their install guides first, and goes once one is found', async ({ page }) => {

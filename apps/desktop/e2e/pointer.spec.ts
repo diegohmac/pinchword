@@ -14,6 +14,7 @@ const SCRIPT = [
 const LONG_SCRIPT = Array.from({ length: 28 }, (_, i) =>
   `Paragraph ${i + 1} has enough words to fill several lines. There is more to read below.`,
 ).join('\n\n')
+const FIST_INSTRUCTION = 'Make a fist to scroll Move it up or down. Open your hand to stop.'
 
 const paragraph = (page: Page, phrase: string) => page.locator('[data-unit="paragraph"]').filter({ hasText: phrase })
 const sentence = (page: Page, phrase: string) => page.locator('[data-unit="sentence"]').filter({ hasText: phrase })
@@ -103,7 +104,9 @@ test('finger counts change the glow throughout the script at the same text size'
   }
   const originalBounds = await bounds()
 
-  await expect(legend.locator('div > span')).toHaveText(['Words', 'Sentences', 'Paragraphs', 'Pinch to open', 'Make a fist at the top or bottom to scroll'])
+  await expect(legend.locator('div > span')).toHaveText([
+    'Words', 'Sentences', 'Paragraphs', 'Pinch to open', FIST_INSTRUCTION,
+  ])
   await expect(legend.locator('small')).toHaveText(['1 finger', '2 fingers', '4 fingers'])
   await expect(legend.locator('svg')).toHaveCount(5)
   await expect(lit).toHaveText('Paragraphs')
@@ -175,92 +178,87 @@ test('a pinch resets the level hold and freezes the glow even as finger counts f
   await expect(currentLevel(page)).toHaveText('Sentences')
 })
 
-test('a fist in the bottom edge scrolls the text after a moment at one speed, and an open hand there points as usual', async ({ page }) => {
-  const edits: string[] = []
-  page.on('request', request => {
-    if (/^\/api\/(variants|tone|words)$/.test(new URL(request.url()).pathname)) edits.push(request.url())
-  })
+test('a fist in the middle scrolls by the distance it moves until the hand opens', async ({ page }) => {
   await openHands(page, LONG_SCRIPT)
   const text = page.locator('.hm-text')
   const scrollTop = () => text.evaluate(el => el.scrollTop)
   const up = page.locator('.hm-edge-up')
   const down = page.locator('.hm-edge-down')
-  // At the top there's only more below.
+  const active = page.locator('.hm-legend .now')
   await expect(up).toHaveCount(0)
   await expect(down).toBeVisible()
 
   await pointAt(page, paragraph(page, 'Paragraph 1 has'))
   await expect(glow(page)).toHaveText(/^Paragraph 1 /)
-  const box = (await text.boundingBox())!
-  const edge = { x: box.x + box.width / 2, y: box.y + box.height - 4 }
-
-  // An open hand in the edge points at the text under it, and doesn't scroll.
-  const under = { ...edge, shape: 'four' } as const
-  await sendPoint(page, under)
-  await page.waitForTimeout(400)
-  await sendPoint(page, under)
-  await expect(down).not.toHaveAttribute('data-lit')
-  await expect(glow(page)).toHaveCount(1)
-  expect(await scrollTop()).toBe(0)
-
-  // A fist passing through doesn't scroll, but the glow lets go at once.
-  const fist = { ...edge, fist: true }
+  const fist = { ...await targetPoint(text), fist: true }
   await sendPoint(page, fist)
+  await expect(active).toHaveText(FIST_INSTRUCTION)
   await expect(glow(page)).toHaveCount(0)
-  await pointAt(page, paragraph(page, 'Paragraph 2 has'))
-  await page.waitForTimeout(400)
   expect(await scrollTop()).toBe(0)
-
-  await sendPoint(page, fist)
-  await expect(down).toHaveAttribute('data-lit', '')
-  await expect.poll(scrollTop).toBeGreaterThan(100)
-  await expect(up).toBeVisible()
-  // A frame that seems to show a finger out doesn't stop it.
-  await sendPoint(page, under)
-  expect(await down.getAttribute('data-lit')).toBe('')
-  await sendPoint(page, fist)
-  // Nor does a hand that turns and no longer reads as a fist, as long as no finger opens.
-  await sendPoint(page, edge)
-  await page.waitForTimeout(300)
-  await expect(down).toHaveAttribute('data-lit', '')
-  await sendPoint(page, fist)
-  // The same speed deep in the edge: about a third of the window each second.
-  const from = await scrollTop()
-  await sendPoint(page, { ...fist, y: box.y + box.height - 1 })
-  await page.waitForTimeout(500)
-  const travelled = await scrollTop() - from
-  expect(travelled).toBeGreaterThan(0.3 * 900 * 0.5 * 0.6)
-  expect(travelled).toBeLessThan(0.3 * 900 * 0.5 * 1.6)
   await pinch(page)
+  await expect(label(page)).toHaveText('Browsing paragraphs')
 
-  // Pointing back at the text stops it.
-  await sendPoint(page, { x: edge.x, y: box.y + box.height / 2, shape: 'four' })
+  await sendPoint(page, { ...fist, y: fist.y + 120 })
+  expect(await scrollTop()).toBe(120)
+  await expect(up).toBeVisible()
+  await expect(down).toBeVisible()
+  await expect(up.locator('span')).toHaveCSS('opacity', '0.55')
+  await expect(down.locator('span')).toHaveCSS('opacity', '0.55')
+  await expect(up).not.toHaveAttribute('data-lit')
   await expect(down).not.toHaveAttribute('data-lit')
-  const stopped = await scrollTop()
-  await page.waitForTimeout(200)
-  expect(await scrollTop()).toBe(stopped)
-  await expect(glow(page)).toHaveCount(1)
-  expect(edits).toEqual([])
+
+  await sendPoint(page, { ...fist, y: fist.y + 75 })
+  expect(await scrollTop()).toBe(75)
+  const sideways = { ...fist, x: fist.x + 60, y: fist.y + 75 }
+  await sendPoint(page, sideways)
+  await sendPoint(page, sideways)
+  expect(await scrollTop()).toBe(75)
+  await expect(active).toHaveText(FIST_INSTRUCTION)
+  await expect(glow(page)).toHaveCount(0)
+
+  await sendPoint(page, { x: sideways.x, y: sideways.y, open: true })
+  await expect(currentLevel(page)).toHaveText('Paragraphs')
+  const repositioned = { x: fist.x, y: fist.y - 100 }
+  await sendPoint(page, { ...repositioned, open: true })
+  await sendPoint(page, { ...repositioned, fist: true })
+  await expect(active).toHaveText(FIST_INSTRUCTION)
+  expect(await scrollTop()).toBe(75)
+  await sendPoint(page, { ...repositioned, y: repositioned.y + 30, fist: true })
+  expect(await scrollTop()).toBe(105)
 })
 
-test('a fist above the text scrolls up, but the top bar buttons still come first', async ({ page }) => {
+test('a still fist at the edge does not scroll, and moving over the toolbar picks nothing', async ({ page }) => {
+  await page.clock.install()
   await openHands(page, LONG_SCRIPT)
   const text = page.locator('.hm-text')
-  await text.evaluate(el => void (el.scrollTop = el.scrollHeight))
   const scrollTop = () => text.evaluate(el => el.scrollTop)
-  const end = await scrollTop()
-  expect(end).toBeGreaterThan(1000)
-  const settings = page.getByRole('button', { name: 'Settings' })
-  const button = (await settings.boundingBox())!
-  await sendPoint(page, { x: button.x + button.width / 2, y: button.y + button.height / 2, fist: true })
-  await expect(settings).toHaveAttribute('data-picked', '')
-  await page.waitForTimeout(400)
-  expect(await scrollTop()).toBe(end)
-
   const box = (await text.boundingBox())!
-  await sendPoint(page, { x: box.x + 40, y: box.y - 10, fist: true })
-  await expect(page.locator('.hm-edge-up')).toHaveAttribute('data-lit', '')
-  await expect.poll(scrollTop).toBeLessThan(end - 200)
+  const edge = { x: box.x + box.width / 2, y: Math.round(box.y + box.height - 4), fist: true }
+  const active = page.locator('.hm-legend .now')
+  await text.evaluate((el, y) => { el.scrollTop = y }, edge.y)
+  await sendPoint(page, edge)
+  await page.clock.runFor(500)
+  await sendPoint(page, edge)
+  expect(await scrollTop()).toBe(edge.y)
+  await expect(active).toHaveText(FIST_INSTRUCTION)
+
+  const settings = button(page, 'Settings')
+  const toolbar = await targetPoint(settings)
+  const toolbarY = Math.round(toolbar.y)
+  await sendPoint(page, { x: toolbar.x, y: toolbarY, fist: true })
+  expect(await scrollTop()).toBe(toolbarY)
+  await expect(page.locator('[data-picked], .hm-glow')).toHaveCount(0)
+  await pinch(page)
+  await expect(page.getByRole('dialog', { name: 'Model settings' })).toHaveCount(0)
+
+  await sendPoint(page, { type: 'lost' })
+  await expect(page.locator('.hm-pointer')).toBeHidden()
+  await expect(currentLevel(page)).toHaveText('Paragraphs')
+  const center = await targetPoint(text)
+  await sendPoint(page, { ...center, fist: true })
+  expect(await scrollTop()).toBe(toolbarY)
+  await sendPoint(page, { ...center, y: center.y + 30, fist: true })
+  expect(await scrollTop()).toBe(toolbarY + 30)
 })
 
 test('overlapping pinches leave the browse level unchanged and open nothing', async ({ page }) => {
@@ -448,7 +446,10 @@ test('grabbing like a dial and turning steps through the options, and a pinch ke
   await expect(ring).not.toHaveClass(/dial/)
   await move('grab', 0)
   await expect(ring).toHaveClass(/dial/)
-  await expect(page.locator('.hm-legend > div > span')).toHaveText(['Turn to explore', 'Open your hand to let go', 'Pinch to keep'])
+  await expect(page.locator('.hm-legend > div > span')).toHaveText([
+    'Turn your wrist to preview options', 'Open your hand to let go', 'Pinch to keep',
+  ])
+  await expect(page.locator('.hm-legend .now')).toHaveText('Turn your wrist to preview options')
   await expect(ring).toHaveCSS('width', '44px')
   const place = await ring.evaluate(el => el.style.transform)
   await move('grab', 25)
@@ -464,6 +465,7 @@ test('grabbing like a dial and turning steps through the options, and a pinch ke
   await expect(pressed).toHaveText('Warm')
   await move('flat', 55)
   await expect(ring).not.toHaveClass(/dial/)
+  await expect(page.locator('.hm-legend .now')).toHaveCount(0)
   await expect(page.locator('.hm-legend > div > span')).toHaveText(OPTIONS_LEGEND)
   await move('flat', 0)
   await expect(pressed).toHaveText('Warm')

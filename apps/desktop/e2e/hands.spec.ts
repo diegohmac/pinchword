@@ -85,6 +85,32 @@ test('the page opens on an empty editor, and turning on the camera moves the poi
   await expect(pointer).toBeHidden()
 })
 
+test('a tracked fist scrolls by the distance the pointer travels, then releases without a pinch', async ({ page }) => {
+  await openBrowse(page, Array(6).fill(SCRIPT).join('\n\n'))
+  const text = page.locator('.hm-text')
+  const pointerY = () => page.locator('.hm-pointer').evaluate(el => {
+    const box = el.getBoundingClientRect()
+    return Math.round(box.top + box.height / 2)
+  })
+  let t = await page.evaluate(() => performance.now())
+  const move = (shape: 'flat' | 'fist', cy: number) =>
+    sendFrames(page, [{ t: t += 33, hands: [makeHand({ shape, cy })] }])
+  await move('flat', 0.55)
+  await move('fist', 0.55)
+  const start = await pointerY()
+  await move('fist', 0.6)
+  await move('fist', 0.65)
+  const travel = (await pointerY()) - start
+  expect(travel).toBeGreaterThan(0)
+  expect(await text.evaluate(el => el.scrollTop)).toBe(travel)
+  await expect(page.locator('.hm-legend .now')).toContainText('Make a fist to scroll')
+  await page.screenshot({ path: 'test-results/shots/fist-scroll.png' })
+  await move('flat', 0.65)
+  await move('flat', 0.55)
+  expect(await text.evaluate(el => el.scrollTop)).toBe(travel)
+  await expect(page.locator('.hm-legend .now')).toContainText('Paragraphs')
+})
+
 test('pinch on a word, turn through its alternatives and pinch to keep', async ({ page }) => {
   const api = stub(page, '**/api/words', () => ({ alternatives: ['practically', 'pretty much', 'nearly', 'kind of', 'all but', 'totally'] }))
   await openHands(page)
@@ -409,7 +435,13 @@ test('setup, camera and gestures stay outside the draft as the window changes si
   await expect(page.locator('.hm-edge-down')).toBeVisible()
   await checkPanel(true)
   await expect(page.locator('.hm-legend small').first()).toBeHidden()
+  await expect(page.getByText('Move it up or down. Open your hand to stop.')).toBeInViewport({ ratio: 1 })
   await page.screenshot({ path: 'test-results/shots/compact-browse.png' })
+
+  for (const viewport of [{ width: 801, height: 511 }, { width: 1440, height: 681 }]) {
+    await page.setViewportSize(viewport)
+    await checkPanel(false)
+  }
 
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.setViewportSize({ width: 1100, height: 900 })

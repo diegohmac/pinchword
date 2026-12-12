@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { paragraphsOf, wordCount, type Draft } from '../lib/doc.ts'
 import { openInstallPage, type Installed } from '../lib/api.ts'
 import type { Cli } from '../lib/engines.ts'
 import { EXAMPLE } from '../lib/example.ts'
-import { areaOf, edgeAt, edgeSize, useEdgeScroll } from './edgeScroll.ts'
 import { EditText, type Caret } from './EditText.tsx'
 import { useDevHandsRecording } from './devHooks.ts'
+import { FistScroll } from './fistScroll.ts'
 import { previewFor } from './focusModel.ts'
 import { FocusOptions, useOptionDial } from './FocusOptions.tsx'
 import { FocusText } from './FocusText.tsx'
@@ -66,19 +66,13 @@ export function HandsMode({ draft, provider, installed, onChange, onKeep, onOpen
   const buttons = useButtons()
   const screenRef = useRef<HTMLElement>(null)
   const settingsPanel = () => screenRef.current?.querySelector<HTMLElement>('.settings-panel') ?? null
-  const edges = useEdgeScroll()
-
-  /** Whether a fist is in an edge of what it can scroll: Settings while open, otherwise the text while browsing. */
-  const pointAtEdge = (event: HandPoint, panel: HTMLElement | null): boolean => {
-    const scroller = panel ?? (focusRef.current ? null : textRef.current)
-    let hit = scroller ? edgeAt(areaOf(scroller), event, edgeSize(window.innerHeight), !panel) : null
-    // Past the text's border, the top bar's buttons come first.
-    if (hit && !panel) {
-      const { top, bottom } = scroller!.getBoundingClientRect()
-      if ((event.y < top || event.y > bottom) && buttons.point(event, screenRef.current ?? document)) hit = null
-    }
-    return edges.point(scroller, hit, event)
+  const scroll = useRef(new FistScroll())
+  const [scrolling, setScrolling] = useState(false)
+  const stopScrolling = () => {
+    scroll.current.reset()
+    setScrolling(false)
   }
+  useLayoutEffect(stopScrolling, [cameraOn, settingsOpen, focus?.requestId])
 
   const handle = (ev: HandsEvent) => {
     if (!cameraOn) return
@@ -127,7 +121,7 @@ export function HandsMode({ draft, provider, installed, onChange, onKeep, onOpen
       buttons.lost()
       options.lost()
       browse.lost()
-      edges.stop()
+      stopScrolling()
       return
     }
     const panel = settingsPanel()
@@ -141,13 +135,16 @@ export function HandsMode({ draft, provider, installed, onChange, onKeep, onOpen
       else dot.style.transform = `translate3d(${event.x}px, ${event.y}px, 0) translate(-50%, -50%)`
     }
     if (turned !== null) {
-      edges.stop()
+      stopScrolling()
       // Until it turns, this can still be the start of a pinch, so the button under the hand stays lit.
       if (options.steppedSince(event.t)) buttons.lost()
       return
     }
-    // While a fist scrolls nothing lights up, so it opens and presses nothing.
-    if (pointAtEdge(event, panel)) {
+    // While scrolling, a pinch must have no text or button to act on.
+    const scroller = panel ?? (focusRef.current ? null : textRef.current)
+    const held = scroll.current.update(scroller, event)
+    setScrolling(held)
+    if (held) {
       buttons.lost()
       browse.clear()
       return
@@ -216,8 +213,7 @@ export function HandsMode({ draft, provider, installed, onChange, onKeep, onOpen
             )}
           </div>
 
-          {cameraOn && !focus && <TextEdges textRef={textRef} content={draft.text}
-            lit={edges.lit?.element === textRef.current ? edges.lit.edge : null} />}
+          {cameraOn && !focus && <TextEdges textRef={textRef} content={draft.text} />}
         </div>
 
         <aside className={setup ? 'hm-side hm-setup' : 'hm-side'} hidden={!cameraOn && !setup}>
@@ -252,7 +248,7 @@ export function HandsMode({ draft, provider, installed, onChange, onKeep, onOpen
           {cameraOn && (
             <div className="hm-guidance">
               <ModeLabel focus={focus} browseKind={browseKind} />
-              {!settingsOpen && <Legend focus={focus} browseKind={browseKind} grabbed={options.grabbed} />}
+              {!settingsOpen && <Legend focus={focus} browseKind={browseKind} grabbed={options.grabbed} scrolling={scrolling} />}
             </div>
           )}
         </aside>
