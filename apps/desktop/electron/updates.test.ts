@@ -12,7 +12,7 @@ import { createUpdates, type UpdateDeps } from './updates.ts'
 const keys = generateKeyPairSync('ed25519')
 const other = generateKeyPairSync('ed25519')
 const publicKey = keys.publicKey.export({ type: 'spki', format: 'pem' }) as string
-const dir = mkdtempSync(join(tmpdir(), 'gestiq-updates-'))
+const dir = mkdtempSync(join(tmpdir(), 'pinchword-updates-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 const MAC = new TextEncoder().encode('mac installer')
@@ -37,7 +37,7 @@ describe('the release record', () => {
       return () => readRelease(signRelease(r, keys.privateKey), publicKey)
     }
     expect(odd((r) => (r.files.windows!.path = '../../evil.exe'))).toThrow(/windows/)
-    expect(odd((r) => (r.files.mac!.path = 'releases/0.1.0/Gestiq-Mac.dmg'))).toThrow(/mac/)
+    expect(odd((r) => (r.files.mac!.path = 'releases/0.1.0/Pinchword-Mac.dmg'))).toThrow(/mac/)
     expect(odd((r) => (r.files.windows!.size = 0))).toThrow(/windows/)
     expect(odd((r) => (r.files.windows!.sha512 = 'short'))).toThrow(/windows/)
     expect(odd((r) => (r.version = '1.0'))).toThrow(/version/)
@@ -65,8 +65,8 @@ describe('the release script', () => {
   it('uploads the version’s files first and the record the app reads last', () => {
     const keys = uploads('0.2.0', '/staged').map((u) => u.key)
     expect(keys).toEqual([
-      'releases/0.2.0/Gestiq-Mac.dmg', 'releases/0.2.0/Gestiq-Mac.zip', 'releases/0.2.0/Gestiq-Windows.exe', 'releases/0.2.0/release.json',
-      'Gestiq-Mac.dmg', 'Gestiq-Windows.exe', 'release.json',
+      'releases/0.2.0/Pinchword-Mac.dmg', 'releases/0.2.0/Pinchword-Mac.zip', 'releases/0.2.0/Pinchword-Windows.exe', 'releases/0.2.0/release.json',
+      'Pinchword-Mac.dmg', 'Pinchword-Windows.exe', 'release.json',
     ])
     expect(uploads('0.2.0', '/staged').at(-1)!.cache).toBe('no-cache')
   })
@@ -90,7 +90,7 @@ function updater(platform: NodeJS.Platform, files: Record<string, Uint8Array | s
   const opened: string[] = []
   const warnings: string[] = []
   const updates = createUpdates({
-    platform, version: '0.1.0', downloads: 'https://downloads.test', website: 'https://gestiq.test/#download', publicKey, folder, fetch,
+    platform, version: '0.1.0', downloads: 'https://downloads.test', website: 'https://pinchword.test/#download', publicKey, folder, fetch,
     run: (file, args) => runs.push({ file, args }), openExternal: (url) => opened.push(url), warn: (m) => warnings.push(m),
   })
   return { updates, asked, runs, opened, warnings, folder }
@@ -98,7 +98,7 @@ function updater(platform: NodeJS.Platform, files: Record<string, Uint8Array | s
 
 const published = (version: string, key = keys.privateKey) => ({
   'release.json': signRelease(release(version), key),
-  [`releases/${version}/Gestiq-Windows.exe`]: WINDOWS,
+  [`releases/${version}/Pinchword-Windows.exe`]: WINDOWS,
 })
 
 describe('updating', () => {
@@ -106,11 +106,11 @@ describe('updating', () => {
     const { updates, runs, folder } = updater('win32', published('0.2.0'))
     await updates.check()
     expect(updates.current()).toEqual({ action: 'restart', version: '0.2.0' })
-    expect(readFileSync(join(folder, 'Gestiq-Windows.exe'))).toEqual(Buffer.from(WINDOWS))
+    expect(readFileSync(join(folder, 'Pinchword-Windows.exe'))).toEqual(Buffer.from(WINDOWS))
     expect(updates.apply()).toBe(true)
     updates.installOnQuit()
     updates.installOnQuit()
-    expect(runs).toEqual([{ file: join(folder, 'Gestiq-Windows.exe'), args: ['--updated', '/S', '--force-run'] }])
+    expect(runs).toEqual([{ file: join(folder, 'Pinchword-Windows.exe'), args: ['--updated', '/S', '--force-run'] }])
   })
 
   it('installs on a plain quit without opening the new version', async () => {
@@ -126,7 +126,7 @@ describe('updating', () => {
     expect(updates.current()).toEqual({ action: 'download', version: '0.2.0' })
     expect(updates.apply()).toBe(false)
     updates.installOnQuit()
-    expect([asked, opened, runs]).toEqual([['release.json'], ['https://gestiq.test/#download'], []])
+    expect([asked, opened, runs]).toEqual([['release.json'], ['https://pinchword.test/#download'], []])
   })
 
   it('offers nothing for the same or an older version, or a record signed by anyone else', async () => {
@@ -139,8 +139,8 @@ describe('updating', () => {
   })
 
   it('throws away an installer that isn’t the one the record describes, and runs nothing', async () => {
-    const swapped = { ...published('0.2.0'), 'releases/0.2.0/Gestiq-Windows.exe': new TextEncoder().encode('windows installer, but not ours') }
-    const longer = { ...published('0.2.0'), 'releases/0.2.0/Gestiq-Windows.exe': new Uint8Array(WINDOWS.byteLength + 1) }
+    const swapped = { ...published('0.2.0'), 'releases/0.2.0/Pinchword-Windows.exe': new TextEncoder().encode('windows installer, but not ours') }
+    const longer = { ...published('0.2.0'), 'releases/0.2.0/Pinchword-Windows.exe': new Uint8Array(WINDOWS.byteLength + 1) }
     for (const files of [swapped, longer]) {
       const { updates, runs, warnings, folder } = updater('win32', files)
       await updates.check()
@@ -153,7 +153,7 @@ describe('updating', () => {
   it('doesn’t run a downloaded installer that changed before quitting', async () => {
     const { updates, runs, warnings, folder } = updater('win32', published('0.2.0'))
     await updates.check()
-    writeFileSync(join(folder, 'Gestiq-Windows.exe'), 'changed')
+    writeFileSync(join(folder, 'Pinchword-Windows.exe'), 'changed')
     updates.installOnQuit()
     expect(runs).toEqual([])
     expect(warnings).toEqual(['[updates] The downloaded installer changed.'])
@@ -181,7 +181,7 @@ describe('updating', () => {
 describe('a download that can’t be written', () => {
   it('gives up and checks again later instead of waiting forever', async () => {
     const big = new Uint8Array(4 * 1024 * 1024)
-    const files = { 'release.json': signRelease(releaseFor('0.2.0', '2026-12-12', { mac: MAC, macUpdate: ZIP, windows: big }), keys.privateKey), 'releases/0.2.0/Gestiq-Windows.exe': big }
+    const files = { 'release.json': signRelease(releaseFor('0.2.0', '2026-12-12', { mac: MAC, macUpdate: ZIP, windows: big }), keys.privateKey), 'releases/0.2.0/Pinchword-Windows.exe': big }
     // A folder where the installer should be makes every write fail, as a full disk would.
     const { fetch } = site(files)
     const folder = mkdtempSync(join(dir, 'full-'))
@@ -189,7 +189,7 @@ describe('a download that can’t be written', () => {
     const updates = createUpdates({
       platform: 'win32', version: '0.1.0', downloads: 'https://downloads.test', website: '', publicKey, folder,
       fetch: async (url, init) => {
-        if (url.endsWith('.exe')) mkdirSync(join(folder, 'Gestiq-Windows.exe'), { recursive: true })
+        if (url.endsWith('.exe')) mkdirSync(join(folder, 'Pinchword-Windows.exe'), { recursive: true })
         return fetch(url, init)
       },
       run: () => {}, openExternal: () => {}, warn: (m) => warnings.push(m),
@@ -200,12 +200,12 @@ describe('a download that can’t be written', () => {
 })
 
 describe('a signed Mac', () => {
-  const withZip = (version: string) => ({ ...published(version), [`releases/${version}/Gestiq-Mac.zip`]: ZIP })
+  const withZip = (version: string) => ({ ...published(version), [`releases/${version}/Pinchword-Mac.zip`]: ZIP })
   const signedMac = (files: Record<string, Uint8Array | string>, stageMac: (zip: string) => Promise<void>) => {
     const { fetch } = site(files)
     const warnings: string[] = []
     const updates = createUpdates({
-      platform: 'darwin', version: '0.1.0', downloads: 'https://downloads.test', website: 'https://gestiq.test/#download', publicKey,
+      platform: 'darwin', version: '0.1.0', downloads: 'https://downloads.test', website: 'https://pinchword.test/#download', publicKey,
       folder: mkdtempSync(join(dir, 'mac-')), fetch, run: () => {}, openExternal: () => {}, stageMac, warn: (m) => warnings.push(m),
     })
     return { updates, warnings }
@@ -226,7 +226,7 @@ describe('a signed Mac', () => {
     expect(refused.warnings[0]).toMatch(/same developer/)
 
     const staged: string[] = []
-    const broken = signedMac({ ...withZip('0.2.0'), 'releases/0.2.0/Gestiq-Mac.zip': 'another zip' }, async (zip) => void staged.push(zip))
+    const broken = signedMac({ ...withZip('0.2.0'), 'releases/0.2.0/Pinchword-Mac.zip': 'another zip' }, async (zip) => void staged.push(zip))
     await broken.updates.check()
     expect([broken.updates.current(), staged]).toEqual([null, []])
   })

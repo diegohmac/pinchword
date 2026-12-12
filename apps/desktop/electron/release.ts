@@ -5,7 +5,7 @@ import { createPublicKey, sign, verify, type KeyObject } from 'node:crypto'
 
 /** `mac` and `windows` are what people download. `macUpdate` is the zip an installed Mac app updates itself from. */
 export type Platform = 'mac' | 'macUpdate' | 'windows'
-export const INSTALLERS: Record<Platform, string> = { mac: 'Gestiq-Mac.dmg', macUpdate: 'Gestiq-Mac.zip', windows: 'Gestiq-Windows.exe' }
+export const INSTALLERS: Record<Platform, string> = { mac: 'Pinchword-Mac.dmg', macUpdate: 'Pinchword-Mac.zip', windows: 'Pinchword-Windows.exe' }
 /** The record's name, at the root of the downloads address and beside each version's installers. */
 export const RECORD = 'release.json'
 /** Wrangler can't upload a bigger file, and the app won't download one. */

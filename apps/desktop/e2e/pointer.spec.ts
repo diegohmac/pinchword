@@ -580,7 +580,7 @@ test('each failure says what to do about it', async ({ page }) => {
   const card = page.getByRole('alert')
   const expected = {
     signIn: 'Claude Code needs you to sign in. Run claude auth login in a terminal, then try again.',
-    cliMissing: 'Gestiq couldn’t find Claude Code. Install it, or pick Codex in Settings.',
+    cliMissing: 'Pinchword couldn’t find Claude Code. Install it, or pick Codex in Settings.',
     limit: 'You’ve reached your Claude Code usage limit. Try again after it resets, or pick Codex in Settings.',
     failed: 'Claude Code couldn’t write usable versions. Try again. Your text is unchanged.',
   }

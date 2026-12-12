@@ -235,7 +235,7 @@ describe('defaultSettings', () => {
     expect(defaultSettings({ REWRITE_CLI: 'rm -rf' }).cli).toBe('claude')
   })
   it('starts with Codex when it’s the only one installed', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'gestiq-path-'))
+    const dir = mkdtempSync(join(tmpdir(), 'pinchword-path-'))
     writeFileSync(join(dir, process.platform === 'win32' ? 'codex.exe' : 'codex'), '')
     expect(defaultSettings({ PATH: dir }).cli).toBe('codex')
     expect(defaultSettings({ PATH: dir, REWRITE_CLI: 'claude' }).cli).toBe('claude')

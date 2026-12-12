@@ -41,7 +41,7 @@ export function jsignArguments({ config, alias, chain, file }: { config: string;
   return [
     '--storetype', 'PKCS11', '--keystore', config, '--storepass', STORE_PASSWORD, '--alias', alias, '--certfile', chain,
     '--alg', 'SHA-256', '--tsaurl', TIMESTAMP_URL, '--tsmode', 'RFC3161', '--tsretries', '5', '--tsretrywait', '10',
-    '--name', 'Gestiq', file,
+    '--name', 'Pinchword', file,
   ]
 }
 
@@ -109,7 +109,7 @@ const tail = (output: string, lines = 15) => output.trim().split('\n').slice(-li
 
 /** Runs `use` with a PKCS#11 configuration for `library` written to a folder of its own. */
 async function withConfig<T>(library: string, use: (config: string) => Promise<T>): Promise<T> {
-  const folder = mkdtempSync(join(tmpdir(), 'gestiq-pkcs11-'))
+  const folder = mkdtempSync(join(tmpdir(), 'pinchword-pkcs11-'))
   try {
     const config = join(folder, 'simplysign.cfg')
     writeFileSync(config, pkcs11Config(library))
@@ -172,10 +172,10 @@ export const sign = (configuration: { path: string }) => signWindowsFile(configu
  * roots files match it and the timestamp server answers. Answers a problem, or nothing when it all works.
  */
 export async function probeSigner(env: Env, { exec = run }: { exec?: Exec } = {}): Promise<string | undefined> {
-  const folder = mkdtempSync(join(tmpdir(), 'gestiq-probe-'))
+  const folder = mkdtempSync(join(tmpdir(), 'pinchword-probe-'))
   try {
     const file = join(folder, 'probe.ps1')
-    writeFileSync(file, 'Write-Output "Gestiq"\n')
+    writeFileSync(file, 'Write-Output "Pinchword"\n')
     const config = join(folder, 'simplysign.cfg')
     writeFileSync(config, pkcs11Config(env.WIN_SIGN_LIBRARY!))
     const signing = await exec('jsign', jsignArguments({ config, alias: env.WIN_SIGN_ALIAS!, chain: env.WIN_SIGN_CHAIN!, file }))

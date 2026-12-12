@@ -44,7 +44,7 @@ const output = (command: string, args: string[]) => spawnSync(command, args, { e
 // ---- what is being released --------------------------------------------------------------------
 const { domain, bucket } = JSON.parse(readFileSync(join(root, 'distribution.json'), 'utf8')) as { domain: string | null; bucket: string }
 const { version } = JSON.parse(readFileSync(join(desktop, 'package.json'), 'utf8')) as { version: string }
-console.log(`Releasing Gestiq ${version}${dryRun ? ' (dry run)' : ''}.`)
+console.log(`Releasing Pinchword ${version}${dryRun ? ' (dry run)' : ''}.`)
 if (!domain) problem('distribution.json has no domain yet, so the app wouldn’t know where to look for updates.')
 const downloads = `https://downloads.${domain}`
 
@@ -95,13 +95,13 @@ if (existsSync(stamp) && readFileSync(stamp, 'utf8') === built && existsSync(joi
   const builtTo = join(root, 'release')
   for (const old of [...Object.values(INSTALLERS), 'mac-arm64', 'win-unpacked', 'windows-signing.jsonl']) rmSync(join(builtTo, old), { recursive: true, force: true })
   // The app learns here whether it may update itself on a Mac.
-  run('pnpm', ['--filter', 'gestiq', 'run', 'build'], { ...env, GESTIQ_MAC_SIGNED: String(macSigned) })
+  run('pnpm', ['--filter', 'pinchword', 'run', 'build'], { ...env, PINCHWORD_MAC_SIGNED: String(macSigned) })
   const hook = join(desktop, 'scripts/windowsSign.ts')
   const signingRecord = join(builtTo, 'windows-signing.jsonl')
-  run('pnpm', ['--filter', 'gestiq', ...builderArguments('mac', macSigned, { hook })], platformEnvironment(env, 'mac'))
-  run('pnpm', ['--filter', 'gestiq', ...builderArguments('windows', windowsSigned, { hook, publisher: env.WIN_PUBLISHER_NAME })],
+  run('pnpm', ['--filter', 'pinchword', ...builderArguments('mac', macSigned, { hook })], platformEnvironment(env, 'mac'))
+  run('pnpm', ['--filter', 'pinchword', ...builderArguments('windows', windowsSigned, { hook, publisher: env.WIN_PUBLISHER_NAME })],
     { ...platformEnvironment(env, 'windows'), WIN_SIGN_RECORD: signingRecord })
-  if (macSigned) checkMac(join(builtTo, 'mac-arm64/Gestiq.app'))
+  if (macSigned) checkMac(join(builtTo, 'mac-arm64/Pinchword.app'))
   if (windowsSigned) await checkWindows(builtTo, signingRecord)
   rmSync(folder, { recursive: true, force: true })
   mkdirSync(folder, { recursive: true })
@@ -142,7 +142,7 @@ function checkMac(app: string) {
 async function checkWindows(builtTo: string, signingRecord: string) {
   const installer = join(builtTo, INSTALLERS.windows)
   const files = [...listPortableExecutables(join(builtTo, 'win-unpacked')), installer]
-  const ours = new Set([join(builtTo, 'win-unpacked/Gestiq.exe'), installer])
+  const ours = new Set([join(builtTo, 'win-unpacked/Pinchword.exe'), installer])
   const verified = await verifyFiles(files, env.WIN_SIGN_ROOTS!)
   const issues = judgeWindowsFiles(verified.map((file) => ({ ...file, ours: ours.has(file.path) })), readRecord(signingRecord), env.WIN_PUBLISHER_NAME!)
   for (const issue of issues) problem(issue)
@@ -185,7 +185,7 @@ for (const upload of uploads(version, folder)) {
 if ((await (await fresh(RECORD)).text()) !== record) problem(`${downloads}/${RECORD} isn’t this release’s record.`)
 
 // ---- tag ----------------------------------------------------------------------------------------
-if (!tagged) git('tag', '--annotate', `v${version}`, '--message', `Gestiq ${version}`)
+if (!tagged) git('tag', '--annotate', `v${version}`, '--message', `Pinchword ${version}`)
 // Pushed every time, since a run that stopped after tagging may not have pushed it. A pushed tag is left as it is.
 git('push', 'origin', `v${version}`)
-console.log(`\nGestiq ${version} is out. Installed apps find it within 4 hours.`)
+console.log(`\nPinchword ${version} is out. Installed apps find it within 4 hours.`)

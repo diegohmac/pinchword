@@ -6,7 +6,7 @@ import type { EngineSettings } from '../src/lib/engines.ts'
 import { askCli, claudeArgs, claudeFastAvailable, cleanEnv, codexArgs, readClaude, readCodex, resolveCli, shimTarget, stopRuns } from './cli.ts'
 import { generateWords } from './rewrite.ts'
 
-const dir = mkdtempSync(join(tmpdir(), 'gestiq-fake-cli-'))
+const dir = mkdtempSync(join(tmpdir(), 'pinchword-fake-cli-'))
 const path = process.env.PATH
 // The fakes come first on PATH, so the real CLIs never run.
 beforeAll(() => void (process.env.PATH = `${dir}:${path}`))
@@ -38,7 +38,7 @@ describe('running a CLI', () => {
     fake('claude', `{ pwd; ls -a | wc -l; } > '${seen}'`, `printf '%s\\n' "$@" > '${seen}.args'`, `cat > '${seen}.in'`, `printf '{"structured_output":1}'`)
     await askCli('$(touch nope) `id` the text', {}, { settings })
     const [cwd, entries] = readFileSync(seen, 'utf8').split('\n')
-    expect(cwd).toMatch(/gestiq-/)
+    expect(cwd).toMatch(/pinchword-/)
     expect(Number(entries)).toBe(2)
     expect(existsSync(cwd!)).toBe(false)
     expect(readFileSync(`${seen}.in`, 'utf8')).toBe('$(touch nope) `id` the text')
@@ -86,7 +86,7 @@ describe('running a CLI', () => {
     await expect(asked).rejects.toThrow('Cancelled.')
   })
 
-  it('stops a check no request is waiting for when Gestiq stops', async () => {
+  it('stops a check no request is waiting for when Pinchword stops', async () => {
     const left = join(dir, 'left')
     fake('claude', `touch '${left}.started'`, 'sleep 0.6', `touch '${left}.finished'`)
     const asked = claudeFastAvailable()

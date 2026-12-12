@@ -56,7 +56,7 @@ function UpdateButton() {
 
 export function TopBar({ focus, browseKind, cameraOn, cameraBroken, words, text, onTurnOnCamera, onOpenSettings }: TopBarProps) {
   const label = (() => {
-    if (!focus) return <b>{cameraOn ? `Browsing ${UNIT_PLURAL[browseKind]}` : 'Gestiq'}</b>
+    if (!focus) return <b>{cameraOn ? `Browsing ${UNIT_PLURAL[browseKind]}` : 'Pinchword'}</b>
     const original = focus.source.slice(focus.unit.range.start, focus.unit.range.end)
     if (focus.unit.kind === 'word')
       return (

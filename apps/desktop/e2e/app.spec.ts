@@ -14,7 +14,7 @@ const WORDS = ['practically', 'pretty much', 'nearly', 'totally']
 const SENTENCE = 'The old phone looked basically broken.'
 
 class Computer {
-  readonly home = mkdtempSync(join(tmpdir(), "gestiq's home "))
+  readonly home = mkdtempSync(join(tmpdir(), "pinchword's home "))
   app: ElectronApplication | null = null
 
   async open(env: Record<string, string> = {}): Promise<Page> {
@@ -52,7 +52,7 @@ const askWords = (page: Page, cancelAfter?: number) => page.evaluate(async ({ se
 test('the app opens the editor, gets versions from the CLI, and has the text the next time', async ({ computer }) => {
   computer.claude('cat > "$0.in"', `printf '%s' '${JSON.stringify({ structured_output: { alternatives: WORDS } })}'`)
   const page = await computer.open()
-  await expect(page).toHaveTitle('Gestiq')
+  await expect(page).toHaveTitle('Pinchword')
   await page.getByLabel('Text').fill(SENTENCE)
   await page.getByRole('button', { name: 'Turn on camera' }).click()
   // The label only says this once the camera runs and the hand model has loaded from inside the app.
@@ -115,12 +115,12 @@ test('the page can reach nothing but the app, and gets the camera but not the mi
   await computer.app!.evaluate(({ session }, address) => session.defaultSession.fetch(address).catch(() => {}), address)
   await page.evaluate((address) => void (location.href = address), address)
   await page.waitForTimeout(300)
-  expect(page.url()).toBe('app://gestiq/')
+  expect(page.url()).toBe('app://pinchword/')
   expect(reached).toBe(0)
   other.close()
 })
 
-test('opening Gestiq twice keeps one window', async ({ computer }) => {
+test('opening Pinchword twice keeps one window', async ({ computer }) => {
   await computer.open()
   const first = computer.app!
   const second = await _electron.launch({ args: [ROOT, `--user-data-dir=${join(computer.home, 'data')}`] }).then((app) => app.waitForEvent('close').then(() => 'closed'), () => 'closed')
@@ -132,7 +132,7 @@ test('a Mac finds a newer signed version and offers the website, and ignores one
   test.skip(process.platform !== 'darwin', 'Only a Mac sends people to the website.')
   const ours = generateKeyPairSync('ed25519')
   const theirs = generateKeyPairSync('ed25519')
-  const file = { path: 'releases/9.0.0/Gestiq-Mac.dmg', size: 1, sha512: Buffer.alloc(64).toString('base64') }
+  const file = { path: 'releases/9.0.0/Pinchword-Mac.dmg', size: 1, sha512: Buffer.alloc(64).toString('base64') }
   let record = ''
   let asked = 0
   const downloads = createServer((req, res) => {
@@ -142,9 +142,9 @@ test('a Mac finds a newer signed version and offers the website, and ignores one
   })
   await new Promise<void>((resolve) => downloads.listen(0, '127.0.0.1', resolve))
   const env = {
-    GESTIQ_UPDATES_URL: `http://127.0.0.1:${(downloads.address() as AddressInfo).port}`,
-    GESTIQ_UPDATES_SITE: 'https://gestiq.test/#download',
-    GESTIQ_UPDATES_KEY: ours.publicKey.export({ type: 'spki', format: 'pem' }) as string,
+    PINCHWORD_UPDATES_URL: `http://127.0.0.1:${(downloads.address() as AddressInfo).port}`,
+    PINCHWORD_UPDATES_SITE: 'https://pinchword.test/#download',
+    PINCHWORD_UPDATES_KEY: ours.publicKey.export({ type: 'spki', format: 'pem' }) as string,
   }
   const button = (page: Page) => page.getByRole('button', { name: 'Get the new version' })
   // The page asks the app once a minute, so it's reloaded to ask now.
@@ -171,6 +171,6 @@ test('a Mac finds a newer signed version and offers the website, and ignores one
     shell.openExternal = async (url: string) => void opened.push(url)
   })
   await button(page).click()
-  await expect.poll(() => computer.app!.evaluate(() => (globalThis as { opened?: string[] }).opened)).toEqual(['https://gestiq.test/#download'])
+  await expect.poll(() => computer.app!.evaluate(() => (globalThis as { opened?: string[] }).opened)).toEqual(['https://pinchword.test/#download'])
   downloads.close()
 })

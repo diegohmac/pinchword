@@ -1,13 +1,13 @@
 # Writes the installers to the workspace's release directory.
-appId: app.gestiq.desktop
-productName: Gestiq
-copyright: Copyright © 2026 Gestiq
+appId: app.pinchword.desktop
+productName: Pinchword
+copyright: Copyright © 2026 Pinchword
 directories: { output: ../../release, buildResources: electron }
 # Vite already put everything the app needs in dist/, so no packages go in.
 files: [dist/main.js, dist/page, package.json, LICENSE-APACHE-2.0.txt, '!node_modules']
 npmRebuild: false
 publish: null
-# Other programs can't run Gestiq as plain Node.js, pass it Node.js options, or swap its code for theirs.
+# Other programs can't run Pinchword as plain Node.js, pass it Node.js options, or swap its code for theirs.
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false
@@ -18,7 +18,7 @@ electronFuses:
 mac:
   # The zip is what an installed app updates itself from.
   target: [{ target: dmg, arch: arm64 }, { target: zip, arch: arm64 }]
-  artifactName: Gestiq-Mac.${ext}
+  artifactName: Pinchword-Mac.${ext}
   icon: electron/icon.icns
   category: public.app-category.productivity
   minimumSystemVersion: '13.0'
@@ -28,15 +28,15 @@ mac:
   entitlements: electron/entitlements.mac.plist
   entitlementsInherit: electron/entitlements.mac.plist
   extendInfo:
-    NSCameraUsageDescription: Gestiq uses the camera to follow your hands. Video is processed on this Mac and never uploaded or saved.
-    # Electron's own reasons for things Gestiq never asks for.
+    NSCameraUsageDescription: Pinchword uses the camera to follow your hands. Video is processed on this Mac and never uploaded or saved.
+    # Electron's own reasons for things Pinchword never asks for.
     NSMicrophoneUsageDescription: null
     NSAudioCaptureUsageDescription: null
     NSBluetoothAlwaysUsageDescription: null
     NSBluetoothPeripheralUsageDescription: null
 win:
   target: [{ target: nsis, arch: x64 }]
-  artifactName: Gestiq-Windows.${ext}
+  artifactName: Pinchword-Windows.${ext}
   icon: electron/icon.ico
 # Installs for the person who runs it, without asking for an administrator.
 nsis: { oneClick: true, perMachine: false, packElevateHelper: false }

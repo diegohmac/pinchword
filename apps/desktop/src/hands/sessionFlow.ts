@@ -2,7 +2,7 @@
 // writer turns the camera on, later visits start it by themselves.
 export type Camera = 'card' | 'off' | 'on'
 
-const CONSENT_KEY = 'gestiq:camera'
+const CONSENT_KEY = 'pinchword:camera'
 
 export function initialCamera(storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage): Camera {
   try {

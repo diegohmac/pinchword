@@ -8,7 +8,7 @@ export function ProblemText({ problem, cli }: { problem: Problem; cli: Cli }) {
     case 'signIn':
       return <>{name} needs you to sign in. Run <code>{SIGN_IN_COMMANDS[cli]}</code> in a terminal, then try again.</>
     case 'cliMissing':
-      return `Gestiq couldn’t find ${name}. Install it, or pick ${other} in Settings.`
+      return `Pinchword couldn’t find ${name}. Install it, or pick ${other} in Settings.`
     case 'limit':
       return `You’ve reached your ${name} usage limit. Try again after it resets, or pick ${other} in Settings.`
     case 'failed':

@@ -9,8 +9,8 @@ test('the website’s sentence changes, and its buttons download the files the i
   const { domain } = JSON.parse(readFileSync(new URL('../../../distribution.json', import.meta.url), 'utf8')) as { domain: string | null }
   const installers = domain ? `https://downloads.${domain}/` : './download/'
   for (const [system, ending] of [['Mac', 'dmg'], ['Windows', 'exe']]) {
-    await expect(page.getByRole('link', { name: `Download for ${system}` })).toHaveAttribute('href', `${installers}Gestiq-${system}.${ending}`)
-    expect(config).toContain(`artifactName: Gestiq-${system}.\${ext}`)
+    await expect(page.getByRole('link', { name: `Download for ${system}` })).toHaveAttribute('href', `${installers}Pinchword-${system}.${ending}`)
+    expect(config).toContain(`artifactName: Pinchword-${system}.\${ext}`)
   }
   await page.screenshot({ path: 'test-results/shots/site.png', fullPage: true })
 })

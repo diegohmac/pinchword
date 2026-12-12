@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process'
 import { homedir, userInfo } from 'node:os'
 import { join } from 'node:path'
 
-const MARK = '__GESTIQ_PATH__'
+const MARK = '__PINCHWORD_PATH__'
 
 /** The PATH a new terminal window has, or null when the shell doesn't say in time. */
 export function askShell(shell: string, timeoutMs = 5_000): Promise<string | null> {

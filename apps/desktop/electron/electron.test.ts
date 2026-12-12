@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { fileFor, pageServer } from './page.ts'
 import { askShell, joinPaths } from './shellPath.ts'
 
-const dir = mkdtempSync(join(tmpdir(), 'gestiq-electron-'))
+const dir = mkdtempSync(join(tmpdir(), 'pinchword-electron-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 describe('what the window can load', () => {
@@ -18,15 +18,15 @@ describe('what the window can load', () => {
     mkdirSync(join(dir, 'assets'))
     writeFileSync(join(dir, 'assets/app.js'), 'hi')
     const load = pageServer(dir, Promise.resolve())
-    const found = await load(new Request('app://gestiq/assets/app.js'))
+    const found = await load(new Request('app://pinchword/assets/app.js'))
     expect([await found.text(), found.headers.get('content-type')]).toEqual(['hi', 'text/javascript; charset=utf-8'])
-    for (const url of ['app://gestiq/assets/gone.js', 'app://other/assets/app.js']) expect((await load(new Request(url))).status, url).toBe(404)
+    for (const url of ['app://pinchword/assets/gone.js', 'app://other/assets/app.js']) expect((await load(new Request(url))).status, url).toBe(404)
   })
 
   it('answers a request it can’t use with a reason, and waits for the CLIs’ folders first', async () => {
     let go = () => {}
     const load = pageServer(dir, new Promise<void>((resolve) => (go = resolve)))
-    const ask = (type: string) => load(new Request('app://gestiq/api/words', { method: 'POST', headers: { 'Content-Type': type }, body: 'not json' })).then((r) => r.json())
+    const ask = (type: string) => load(new Request('app://pinchword/api/words', { method: 'POST', headers: { 'Content-Type': type }, body: 'not json' })).then((r) => r.json())
     let answered = false
     const waiting = ask('application/json').finally(() => (answered = true))
     await new Promise((r) => setTimeout(r, 30))
@@ -39,13 +39,13 @@ describe('what the window can load', () => {
   it('tells the page about a new version, and acts on it only when the page asks with JSON', async () => {
     let applied = 0
     const load = pageServer(dir, Promise.resolve(), { current: () => ({ action: 'restart', version: '0.2.0' }), apply: () => void applied++ })
-    const post = (type: string) => load(new Request('app://gestiq/api/update', { method: 'POST', headers: { 'Content-Type': type }, body: '{}' }))
-    expect(await (await load(new Request('app://gestiq/api/update'))).json()).toEqual({ offer: { action: 'restart', version: '0.2.0' } })
+    const post = (type: string) => load(new Request('app://pinchword/api/update', { method: 'POST', headers: { 'Content-Type': type }, body: '{}' }))
+    expect(await (await load(new Request('app://pinchword/api/update'))).json()).toEqual({ offer: { action: 'restart', version: '0.2.0' } })
     expect((await post('text/plain')).status).toBe(403)
     expect(applied).toBe(0)
     expect((await post('application/json')).status).toBe(200)
     expect(applied).toBe(1)
-    expect(await (await pageServer(dir, Promise.resolve())(new Request('app://gestiq/api/update'))).json()).toEqual({ offer: null })
+    expect(await (await pageServer(dir, Promise.resolve())(new Request('app://pinchword/api/update'))).json()).toEqual({ offer: null })
   })
 })
 

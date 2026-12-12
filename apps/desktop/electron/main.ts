@@ -1,4 +1,4 @@
-// The Gestiq app: one window with the page in it. The page runs sandboxed, has no access to Node, and gets
+// The Pinchword app: one window with the page in it. The page runs sandboxed, has no access to Node, and gets
 // its files and its versions only through electron/page.ts.
 import { app, autoUpdater, BrowserWindow, Menu, nativeTheme, protocol, session, shell, systemPreferences, type MenuItemConstructorOptions } from 'electron'
 import { spawn } from 'node:child_process'
@@ -17,12 +17,12 @@ declare const __MAC_SIGNED__: boolean
 
 const mac = process.platform === 'darwin'
 /** `pnpm dev` runs the page from Vite. An installed app never does. */
-const devPage = app.isPackaged ? undefined : process.env.GESTIQ_DEV_PAGE
+const devPage = app.isPackaged ? undefined : process.env.PINCHWORD_DEV_PAGE
 const origin = devPage ?? ORIGIN
 /** The installer gives an installed app its icon. Running from the code, Electron would show its own. */
 const devIcon = app.isPackaged ? undefined : join(app.getAppPath(), 'electron', 'icon.png')
 // Running from the code keeps its text and settings apart from the installed app's.
-if (!app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', join(app.getPath('appData'), 'Gestiq Dev'))
+if (!app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', join(app.getPath('appData'), 'Pinchword Dev'))
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
 
@@ -31,7 +31,7 @@ const ours = (url: string) => {
   return `${scheme}//${host}` === origin
 }
 
-/** Whether the system lets Gestiq use the camera. A Mac asks the person the first time. */
+/** Whether the system lets Pinchword use the camera. A Mac asks the person the first time. */
 async function cameraAllowed(): Promise<boolean> {
   // The tests' camera is a fake, so there's nothing to ask for.
   if (!app.isPackaged && app.commandLine.hasSwitch('use-fake-device-for-media-stream')) return true
@@ -65,8 +65,8 @@ function guard() {
  * refuses everything that isn't the page.
  */
 function startUpdates(): Updates | null {
-  const test = !app.isPackaged && process.env.GESTIQ_UPDATES_URL
-    ? { downloads: process.env.GESTIQ_UPDATES_URL, website: process.env.GESTIQ_UPDATES_SITE ?? '', key: process.env.GESTIQ_UPDATES_KEY ?? '' }
+  const test = !app.isPackaged && process.env.PINCHWORD_UPDATES_URL
+    ? { downloads: process.env.PINCHWORD_UPDATES_URL, website: process.env.PINCHWORD_UPDATES_SITE ?? '', key: process.env.PINCHWORD_UPDATES_KEY ?? '' }
     : null
   const config = test ?? (app.isPackaged && __UPDATES__ ? { ...__UPDATES__, key: publicKey } : null)
   if (!config) return null
@@ -77,7 +77,7 @@ function startUpdates(): Updates | null {
     downloads: config.downloads,
     website: config.website,
     publicKey: config.key,
-    folder: join(app.getPath('temp'), 'Gestiq update'),
+    folder: join(app.getPath('temp'), 'Pinchword update'),
     fetch: (url, init) => network.fetch(url, { ...init, cache: 'no-store' }),
     run: (file, args) => spawn(file, args, { detached: true, stdio: 'ignore' }).unref(),
     openExternal: (url) => void shell.openExternal(url),
@@ -102,7 +102,7 @@ function menu() {
 
 function openWindow() {
   const window = new BrowserWindow({
-    title: 'Gestiq', width: 1200, height: 840, minWidth: 480, minHeight: 400,
+    title: 'Pinchword', width: 1200, height: 840, minWidth: 480, minHeight: 400,
     // The page's own paper, so the window doesn't flash while it loads.
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#16171a' : '#fbfaf6',
     // On Windows the menu shows when Alt is pressed.

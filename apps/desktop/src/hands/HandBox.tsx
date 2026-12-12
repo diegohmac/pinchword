@@ -21,8 +21,8 @@ const OPEN_HAND: [number, number][] = [
 ]
 
 const ALLOW_CAMERA = /Mac/.test(navigator.userAgent)
-  ? 'Allow it in System Settings, Privacy & Security, Camera. Then open Gestiq again.'
-  : 'Let desktop apps use it in Settings, Privacy & security, Camera. Then open Gestiq again.'
+  ? 'Allow it in System Settings, Privacy & Security, Camera. Then open Pinchword again.'
+  : 'Let desktop apps use it in Settings, Privacy & security, Camera. Then open Pinchword again.'
 
 export function HandBox({ on, cam, hand, videoRef, canvasRef, retry }: Props) {
   const broken = cam === 'blocked' || cam === 'error'
@@ -46,7 +46,7 @@ export function HandBox({ on, cam, hand, videoRef, canvasRef, retry }: Props) {
       </div>
       {on && broken && (
         <div className="hm-explain hm-problem" role="alert">
-          <b>{cam === 'blocked' ? 'Gestiq can’t use your camera' : 'Couldn’t start hand tracking'}</b>
+          <b>{cam === 'blocked' ? 'Pinchword can’t use your camera' : 'Couldn’t start hand tracking'}</b>
           {cam === 'blocked' ? <p>{ALLOW_CAMERA}</p> : (
             <div className="hm-actions">
               <button className="hm-btn primary" onClick={retry}>Try again</button>

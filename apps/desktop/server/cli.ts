@@ -84,7 +84,7 @@ export function shimTarget(shim: string): string | null {
 }
 
 /**
- * The environment without what an agent session leaves behind. Gestiq can be started from Claude Code or
+ * The environment without what an agent session leaves behind. Pinchword can be started from Claude Code or
  * Codex, and a new run must not think it's part of that session.
  */
 export function cleanEnv(env: Env = process.env): Env {
@@ -233,7 +233,7 @@ export function codexArgs({ model, effort, fast }: EngineSettings, schemaPath: s
 }
 
 function inEmptyFolder<T>(work: (dir: string) => Promise<T>): Promise<T> {
-  const dir = mkdtempSync(join(tmpdir(), 'gestiq-'))
+  const dir = mkdtempSync(join(tmpdir(), 'pinchword-'))
   const done = work(dir).finally(() => {
     folders.delete(done)
     rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
@@ -256,7 +256,7 @@ let fastProbe: Promise<boolean> | null = null
 
 /**
  * Whether Claude's fast mode is on for this account: one tiny request with no text of the writer's in it,
- * asked once each time Gestiq runs. Turning on extra usage later needs Gestiq to start again.
+ * asked once each time Pinchword runs. Turning on extra usage later needs Pinchword to start again.
  */
 export function claudeFastAvailable(): Promise<boolean> {
   fastProbe ??= inEmptyFolder(async (dir) => {

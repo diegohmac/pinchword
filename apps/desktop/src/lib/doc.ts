@@ -4,9 +4,7 @@
 export type Paragraph = { id: string; text: string; start: number }
 export type Draft = { text: string }
 
-const STORAGE_KEY = 'gestiq:draft:v1'
-/** Where the text was kept before the app was named Gestiq, read once so it isn't lost. */
-const OLD_STORAGE_KEY = 'gesture-writing:draft:v1'
+const STORAGE_KEY = 'pinchword:draft:v1'
 
 /** The paragraphs in `text`, with their offsets. Ids follow position, so they hold while nothing above changes. */
 export function paragraphsOf(text: string): Paragraph[] {
@@ -44,7 +42,7 @@ export function targetWords(text: string, direction: Direction): [number, number
 
 export function loadDraft(storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage): Draft | null {
   try {
-    const raw = storage?.getItem(STORAGE_KEY) ?? storage?.getItem(OLD_STORAGE_KEY)
+    const raw = storage?.getItem(STORAGE_KEY)
     if (!raw) return null
     const d = JSON.parse(raw) as { text?: unknown; paragraphs?: unknown }
     if (typeof d.text === 'string') return { text: d.text }

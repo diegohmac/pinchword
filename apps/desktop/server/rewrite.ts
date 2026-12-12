@@ -1,4 +1,4 @@
-// The edits Gestiq can ask for: what each request must look like, the prompt it becomes, and the checks
+// The edits Pinchword can ask for: what each request must look like, the prompt it becomes, and the checks
 // on what comes back. server/cli.ts runs the CLI.
 import { wordCount } from '../src/lib/doc.ts'
 import { DEFAULT_SETTINGS, MODELS, type Cli, type EngineSettings } from '../src/lib/engines.ts'

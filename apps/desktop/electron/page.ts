@@ -1,11 +1,11 @@
 // What the app's window can load: the built page, and answers to what it asks for. Nothing listens on the
-// network. Addresses start with app://gestiq, and only this app's own window understands them.
+// network. Addresses start with app://pinchword, and only this app's own window understands them.
 import { readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { answer } from '../server/api.ts'
 import type { Offer } from './updates.ts'
 
-export const ORIGIN = 'app://gestiq'
+export const ORIGIN = 'app://pinchword'
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -62,9 +62,9 @@ function update(request: Request, updates: PageUpdates | undefined): Response {
 /** Answers everything the window loads. Requests for versions wait for `ready`. */
 export const pageServer = (folder: string, ready: Promise<unknown>, updates?: PageUpdates) => async (request: Request): Promise<Response> => {
   const { host, pathname } = new URL(request.url)
-  if (host === 'gestiq' && pathname === '/api/update') return update(request, updates)
-  if (host === 'gestiq' && pathname.startsWith('/api/')) return ask(request, pathname, ready)
-  const file = host === 'gestiq' && request.method === 'GET' ? fileFor(pathname) : null
+  if (host === 'pinchword' && pathname === '/api/update') return update(request, updates)
+  if (host === 'pinchword' && pathname.startsWith('/api/')) return ask(request, pathname, ready)
+  const file = host === 'pinchword' && request.method === 'GET' ? fileFor(pathname) : null
   const data = file && (await readFile(join(folder, file)).catch(() => null))
   if (!file || !data) return new Response('Not found.', { status: 404 })
   return new Response(new Uint8Array(data), {

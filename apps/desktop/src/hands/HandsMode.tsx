@@ -207,7 +207,7 @@ export function HandsMode({ draft, provider, onChange, onKeep, onOpenSettings, o
       {camera === 'card' && (
         <div className="hm-explain" role="region" aria-label="Edit with your hands">
           <b>Edit with your hands</b>
-          <p>Your camera turns on so Gestiq can follow your hands. Video never leaves this computer.</p>
+          <p>Your camera turns on so Pinchword can follow your hands. Video never leaves this computer.</p>
           <p>When you open a word, sentence or paragraph, your text goes to {provider === 'claude' ? 'Claude' : 'Codex'} to write the versions.</p>
           <div className="hm-actions">
             <button className="hm-btn primary" onClick={turnOnCamera}>

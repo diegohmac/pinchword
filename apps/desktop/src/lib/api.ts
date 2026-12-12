@@ -54,7 +54,7 @@ export async function fetchDefaults(): Promise<EngineSettings> {
   }
 }
 
-/** Whether Claude's fast mode is on for this account. Asked once each time Gestiq runs. */
+/** Whether Claude's fast mode is on for this account. Asked once each time Pinchword runs. */
 export async function fetchClaudeFast(): Promise<boolean> {
   try {
     const res = await fetch('/api/claude-fast', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })

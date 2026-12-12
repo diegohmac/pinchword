@@ -8,8 +8,8 @@ const updates = domain ? { downloads: `https://downloads.${domain}`, website: `h
 
 export default defineConfig({
   publicDir: false,
-  // pnpm release sets GESTIQ_MAC_SIGNED when it signs the Mac app with the Developer ID.
-  define: { __UPDATES__: JSON.stringify(updates), __MAC_SIGNED__: JSON.stringify(process.env.GESTIQ_MAC_SIGNED === 'true') },
+  // pnpm release sets PINCHWORD_MAC_SIGNED when it signs the Mac app with the Developer ID.
+  define: { __UPDATES__: JSON.stringify(updates), __MAC_SIGNED__: JSON.stringify(process.env.PINCHWORD_MAC_SIGNED === 'true') },
   build: { ssr: 'electron/main.ts', outDir: 'dist', emptyOutDir: false, target: 'node24', rolldownOptions: { external: ['electron'], output: { entryFileNames: 'main.js' } } },
   ssr: { noExternal: true },
 })

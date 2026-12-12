@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { isPortableExecutable, judgeWindowsFiles, readSignature, signFile, type Exec } from './windowsSign.ts'
 
-const dir = mkdtempSync(join(tmpdir(), 'gestiq-sign-'))
+const dir = mkdtempSync(join(tmpdir(), 'pinchword-sign-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 const PUBLISHER = 'MACHADO LABS PRODUCTIONS LTDA'
@@ -49,7 +49,7 @@ describe('signing a file', () => {
   }
 
   it('signs a copy, checks it, then puts it in place, and records it', async () => {
-    const file = join(dir, 'Gestiq.exe')
+    const file = join(dir, 'Pinchword.exe')
     writeFileSync(file, 'program')
     const record = join(dir, 'record.jsonl')
     const { exec, calls } = tools(1)
@@ -79,16 +79,16 @@ describe('judging a Windows build', () => {
   const record = [{ file: 'x/__uninstaller.exe', signer: PUBLISHER }]
   it('passes ours and others’ valid signatures, and needs the uninstaller in the record', () => {
     const microsoft = { ...good, signer: 'Microsoft Corporation', timestamped: false }
-    expect(judgeWindowsFiles([{ path: 'Gestiq.exe', signature: good, ours: true }, { path: 'd3dcompiler_47.dll', signature: microsoft, ours: false }], record, PUBLISHER)).toEqual([])
+    expect(judgeWindowsFiles([{ path: 'Pinchword.exe', signature: good, ours: true }, { path: 'd3dcompiler_47.dll', signature: microsoft, ours: false }], record, PUBLISHER)).toEqual([])
     expect(judgeWindowsFiles([], [], PUBLISHER)).toEqual(['The signing record doesn’t show the uninstaller was signed.'])
   })
   it('fails an unsigned file, our exe signed by someone else, and ours without a timestamp', () => {
     const problems = judgeWindowsFiles([
       { path: 'ffmpeg.dll', signature: readSignature('No signature found.', 1), ours: false },
-      { path: 'Gestiq.exe', signature: { ...good, signer: 'Someone' }, ours: true },
+      { path: 'Pinchword.exe', signature: { ...good, signer: 'Someone' }, ours: true },
       { path: 'libEGL.dll', signature: { ...good, timestamped: false }, ours: false },
     ], record, PUBLISHER)
-    expect(problems).toEqual(['ffmpeg.dll isn’t signed.', `Gestiq.exe is signed by Someone, not ${PUBLISHER}.`, 'libEGL.dll is signed without a timestamp.'])
+    expect(problems).toEqual(['ffmpeg.dll isn’t signed.', `Pinchword.exe is signed by Someone, not ${PUBLISHER}.`, 'libEGL.dll is signed without a timestamp.'])
   })
 })
 
