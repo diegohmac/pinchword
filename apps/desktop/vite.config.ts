@@ -12,5 +12,5 @@ export default defineConfig({
     license: { fileName: 'licenses.md' },
     chunkSizeWarningLimit: 1000,
   },
-  test: { include: ['src/**/*.test.ts', 'server/**/*.test.ts', 'electron/**/*.test.ts'] },
+  test: { include: ['src/**/*.test.ts', 'server/**/*.test.ts', 'electron/**/*.test.ts', 'scripts/**/*.test.ts'] },
 })

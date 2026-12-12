@@ -3,6 +3,7 @@
 import { readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { answer } from '../server/api.ts'
+import type { Offer } from './updates.ts'
 
 export const ORIGIN = 'app://gestiq'
 
@@ -44,9 +45,24 @@ function ask(request: Request, path: string, ready: Promise<unknown>): Response 
   return new Response(body, { headers: { 'Content-Type': 'application/json' } })
 }
 
+/** The part of electron/updates.ts the page can reach. */
+export type PageUpdates = { current: () => Offer; apply: () => void }
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+/** Whether a new version is waiting, and the button that acts on it. */
+function update(request: Request, updates: PageUpdates | undefined): Response {
+  if (request.method === 'GET') return json({ offer: updates?.current() ?? null })
+  if (request.method !== 'POST') return json({ error: 'Not found.' }, 404)
+  if (!request.headers.get('content-type')?.startsWith('application/json')) return json({ error: 'Requests must come from this page.' }, 403)
+  updates?.apply()
+  return json({ ok: true })
+}
+
 /** Answers everything the window loads. Requests for versions wait for `ready`. */
-export const pageServer = (folder: string, ready: Promise<unknown>) => async (request: Request): Promise<Response> => {
+export const pageServer = (folder: string, ready: Promise<unknown>, updates?: PageUpdates) => async (request: Request): Promise<Response> => {
   const { host, pathname } = new URL(request.url)
+  if (host === 'gestiq' && pathname === '/api/update') return update(request, updates)
   if (host === 'gestiq' && pathname.startsWith('/api/')) return ask(request, pathname, ready)
   const file = host === 'gestiq' && request.method === 'GET' ? fileFor(pathname) : null
   const data = file && (await readFile(join(folder, file)).catch(() => null))

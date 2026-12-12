@@ -72,3 +72,21 @@ export const requestVariants = (
 export const requestWords = (body: WordsRequest, signal: AbortSignal) => ask<string>('/api/words', body, 'alternatives', signal)
 
 export const requestTones = (body: ToneRequest, signal: AbortSignal) => ask<Tone>('/api/tone', body, 'tones', signal)
+
+/** A new version the app has found: ready to restart into (Windows), or to download from the website (Mac). */
+export type UpdateOffer = { action: 'restart' | 'download'; version: string }
+
+/** The installed app's update, if any. `pnpm dev` and the browser have none. */
+export async function fetchUpdate(): Promise<UpdateOffer | null> {
+  try {
+    const res = await fetch('/api/update')
+    if (!res.ok) return null
+    const { offer } = (await res.json()) as { offer?: UpdateOffer | null }
+    return offer && (offer.action === 'restart' || offer.action === 'download') ? offer : null
+  } catch {
+    return null
+  }
+}
+
+/** Restarts into the new version, or opens the website's download. */
+export const applyUpdate = () => fetch('/api/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(() => {}, () => {})

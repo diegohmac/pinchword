@@ -111,6 +111,7 @@ button { font: inherit; cursor: pointer; }
 .hm-right { display: flex; gap: 10px; align-items: center; color: var(--hm-guide); }
 .hm-right > span:first-child { margin-right: 6px; }
 .hm-exit { font: inherit; color: var(--hm-fg); background: var(--hm-surface); border: 1px solid var(--hm-line); border-radius: 6px; padding: 4px 10px; }
+.hm-update { background: var(--hm-marker); border-color: var(--hm-marker); color: var(--hm-on-marker); font-weight: 600; }
 .hm-exit kbd { font-family: var(--font-mono); font-size: .8em; opacity: .7; margin-left: 6px; }
 .hm-camera-on {
   color: var(--success); border: 1px solid color-mix(in oklab, var(--success) 35%, transparent);

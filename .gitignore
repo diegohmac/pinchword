@@ -1,10 +1,12 @@
 node_modules
 dist
-public/models
-public/mediapipe-wasm
+# Fetched by pnpm run setup, not kept in git.
+apps/desktop/public/models
+apps/desktop/public/mediapipe-wasm
 test-results
 playwright-report
 TODO.md
 release
 .astro
 /apps/web/public/download/
+.secrets

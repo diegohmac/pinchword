@@ -5,6 +5,8 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { generateKeyPairSync } from 'node:crypto'
+import { signRelease } from '../electron/release.ts'
 import { _electron, expect, test as base, type ElectronApplication, type Page } from '@playwright/test'
 
 const ROOT = join(import.meta.dirname, '..')
@@ -15,10 +17,10 @@ class Computer {
   readonly home = mkdtempSync(join(tmpdir(), "gestiq's home "))
   app: ElectronApplication | null = null
 
-  async open(): Promise<Page> {
+  async open(env: Record<string, string> = {}): Promise<Page> {
     this.app = await _electron.launch({
       args: [ROOT, `--user-data-dir=${join(this.home, 'data')}`, '--use-fake-device-for-media-stream'],
-      env: { ...process.env as Record<string, string>, PATH: `${this.home}:/usr/bin:/bin`, TMPDIR: this.home },
+      env: { ...process.env as Record<string, string>, PATH: `${this.home}:/usr/bin:/bin`, TMPDIR: this.home, ...env },
     })
     return this.app.firstWindow()
   }
@@ -124,4 +126,51 @@ test('opening Gestiq twice keeps one window', async ({ computer }) => {
   const second = await _electron.launch({ args: [ROOT, `--user-data-dir=${join(computer.home, 'data')}`] }).then((app) => app.waitForEvent('close').then(() => 'closed'), () => 'closed')
   expect(second).toBe('closed')
   expect(first.windows()).toHaveLength(1)
+})
+
+test('a Mac finds a newer signed version and offers the website, and ignores one signed by anyone else', async ({ computer }) => {
+  test.skip(process.platform !== 'darwin', 'Only a Mac sends people to the website.')
+  const ours = generateKeyPairSync('ed25519')
+  const theirs = generateKeyPairSync('ed25519')
+  const file = { path: 'releases/9.0.0/Gestiq-Mac.dmg', size: 1, sha512: Buffer.alloc(64).toString('base64') }
+  let record = ''
+  let asked = 0
+  const downloads = createServer((req, res) => {
+    asked++
+    if (req.url === '/release.json') res.writeHead(200, { 'Content-Type': 'application/json' }).end(record)
+    else res.writeHead(404).end()
+  })
+  await new Promise<void>((resolve) => downloads.listen(0, '127.0.0.1', resolve))
+  const env = {
+    GESTIQ_UPDATES_URL: `http://127.0.0.1:${(downloads.address() as AddressInfo).port}`,
+    GESTIQ_UPDATES_SITE: 'https://gestiq.test/#download',
+    GESTIQ_UPDATES_KEY: ours.publicKey.export({ type: 'spki', format: 'pem' }) as string,
+  }
+  const button = (page: Page) => page.getByRole('button', { name: 'Get the new version' })
+  // The page asks the app once a minute, so it's reloaded to ask now.
+  const found = async (page: Page) => {
+    await expect.poll(() => asked).toBeGreaterThan(0)
+    await page.waitForTimeout(300)
+    await page.reload()
+    await expect(page.locator('.hm-top')).toBeVisible()
+    await page.waitForTimeout(300)
+    return button(page).isVisible()
+  }
+
+  record = signRelease({ version: '9.0.0', date: '2026-12-12', files: { mac: file } }, theirs.privateKey)
+  expect(await found(await computer.open(env))).toBe(false)
+  await computer.app!.close()
+
+  asked = 0
+  record = signRelease({ version: '9.0.0', date: '2026-12-12', files: { mac: file } }, ours.privateKey)
+  const page = await computer.open(env)
+  expect(await found(page)).toBe(true)
+  await page.screenshot({ path: 'test-results/shots/update.png' })
+  await computer.app!.evaluate(({ shell }) => {
+    const opened: string[] = ((globalThis as { opened?: string[] }).opened = [])
+    shell.openExternal = async (url: string) => void opened.push(url)
+  })
+  await button(page).click()
+  await expect.poll(() => computer.app!.evaluate(() => (globalThis as { opened?: string[] }).opened)).toEqual(['https://gestiq.test/#download'])
+  downloads.close()
 })

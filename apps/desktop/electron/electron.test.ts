@@ -35,6 +35,18 @@ describe('what the window can load', () => {
     expect(await waiting).toEqual({ error: 'failed', problem: 'failed' })
     expect(await ask('text/plain')).toEqual({ error: 'Requests must come from this page.' })
   })
+
+  it('tells the page about a new version, and acts on it only when the page asks with JSON', async () => {
+    let applied = 0
+    const load = pageServer(dir, Promise.resolve(), { current: () => ({ action: 'restart', version: '0.2.0' }), apply: () => void applied++ })
+    const post = (type: string) => load(new Request('app://gestiq/api/update', { method: 'POST', headers: { 'Content-Type': type }, body: '{}' }))
+    expect(await (await load(new Request('app://gestiq/api/update'))).json()).toEqual({ offer: { action: 'restart', version: '0.2.0' } })
+    expect((await post('text/plain')).status).toBe(403)
+    expect(applied).toBe(0)
+    expect((await post('application/json')).status).toBe(200)
+    expect(applied).toBe(1)
+    expect(await (await pageServer(dir, Promise.resolve())(new Request('app://gestiq/api/update'))).json()).toEqual({ offer: null })
+  })
 })
 
 describe.skipIf(process.platform === 'win32')('finding the CLIs from the Dock', () => {

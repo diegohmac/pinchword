@@ -1,6 +1,7 @@
 {
   "name": "gestiq-workspace",
   "private": true,
+  "license": "MIT",
   "packageManager": "pnpm@10.34.9",
   "scripts": {
     "setup": "pnpm --filter gestiq run setup",
@@ -10,6 +11,12 @@
     "installers": "pnpm --filter gestiq run installers",
     "typecheck": "pnpm -r run typecheck",
     "test": "pnpm -r run test",
-    "e2e": "pnpm -r --workspace-concurrency=1 run e2e"
+    "e2e": "pnpm -r --workspace-concurrency=1 run e2e",
+    "deploy:web": "pnpm --filter gestiq-web build && wrangler deploy --config apps/web/wrangler.jsonc",
+    "release": "node apps/desktop/scripts/release.ts",
+    "release:key": "node apps/desktop/scripts/release-key.ts"
+  },
+  "devDependencies": {
+    "wrangler": "4.168.0"
   }
 }

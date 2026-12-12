@@ -1,10 +1,16 @@
 // The Gestiq app: one window with the page in it. The page runs sandboxed, has no access to Node, and gets
 // its files and its versions only through electron/page.ts.
-import { app, BrowserWindow, Menu, nativeTheme, protocol, session, systemPreferences, type MenuItemConstructorOptions } from 'electron'
+import { app, BrowserWindow, Menu, nativeTheme, protocol, session, shell, systemPreferences, type MenuItemConstructorOptions } from 'electron'
+import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { anyRuns, stopRuns } from '../server/cli.ts'
 import { ORIGIN, pageServer } from './page.ts'
+import publicKey from './release-public.pem?raw'
 import { findCliFolders } from './shellPath.ts'
+import { CHECK_EVERY_MS, createUpdates, type Updates } from './updates.ts'
+
+/** Where updates come from, set from distribution.json when the app is built. Null until there's a domain. */
+declare const __UPDATES__: { downloads: string; website: string } | null
 
 const mac = process.platform === 'darwin'
 /** `pnpm dev` runs the page from Vite. An installed app never does. */
@@ -46,6 +52,35 @@ function guard() {
   })
   defaultSession.setPermissionCheckHandler((_contents, permission, from, details) =>
     ours(from) && (permission === 'clipboard-sanitized-write' || (permission === 'media' && details.mediaType === 'video')))
+}
+
+/**
+ * The updater, in an installed app built for a domain. Running from the code, the end to end tests can point
+ * it at their own server and key instead. Its requests go through a session of their own, since the window's
+ * refuses everything that isn't the page.
+ */
+function startUpdates(): Updates | null {
+  const test = !app.isPackaged && process.env.GESTIQ_UPDATES_URL
+    ? { downloads: process.env.GESTIQ_UPDATES_URL, website: process.env.GESTIQ_UPDATES_SITE ?? '', key: process.env.GESTIQ_UPDATES_KEY ?? '' }
+    : null
+  const config = test ?? (app.isPackaged && __UPDATES__ ? { ...__UPDATES__, key: publicKey } : null)
+  if (!config) return null
+  const network = session.fromPartition('updates')
+  const found = createUpdates({
+    platform: process.platform,
+    version: app.getVersion(),
+    downloads: config.downloads,
+    website: config.website,
+    publicKey: config.key,
+    folder: join(app.getPath('temp'), 'Gestiq update'),
+    fetch: (url, init) => network.fetch(url, { ...init, cache: 'no-store' }),
+    run: (file, args) => spawn(file, args, { detached: true, stdio: 'ignore' }).unref(),
+    openExternal: (url) => void shell.openExternal(url),
+    warn: (message) => console.warn(message),
+  })
+  void found.clear().then(found.check)
+  setInterval(() => void found.check(), CHECK_EVERY_MS).unref()
+  return found
 }
 
 function menu() {
@@ -93,7 +128,10 @@ else {
     if (window?.isMinimized()) window.restore()
     window?.focus()
   })
+  let updates: Updates | null = null
   app.on('window-all-closed', () => app.quit())
+  // Last thing before the app is gone: a downloaded update installs now.
+  app.on('quit', () => updates?.installOnQuit())
   app.on('will-quit', (event) => {
     if (!anyRuns()) return
     // Wait for Claude Code or Codex to be gone, so nothing outlives the app. Quitting again only works
@@ -103,7 +141,9 @@ else {
   })
   const ready = app.isPackaged ? findCliFolders() : Promise.resolve()
   void app.whenReady().then(() => {
-    protocol.handle('app', pageServer(join(import.meta.dirname, 'page'), ready))
+    updates = startUpdates()
+    const restart = { current: () => updates?.current() ?? null, apply: () => updates?.apply() && app.quit() }
+    protocol.handle('app', pageServer(join(import.meta.dirname, 'page'), ready, restart))
     guard()
     menu()
     openWindow()

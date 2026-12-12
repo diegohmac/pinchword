@@ -1,0 +1,7 @@
+// `pnpm deploy:web` from the repo root. Static files only: no Worker script runs, Cloudflare serves dist/.
+// Once there's a domain, add it here as a route: "routes": [{ "pattern": "<domain>", "custom_domain": true }].
+{
+  "name": "gestiq-website",
+  "compatibility_date": "2026-11-24",
+  "assets": { "directory": "./dist" }
+}
