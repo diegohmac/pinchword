@@ -1,52 +1,82 @@
-import type { Focus, Kind } from './focusModel.ts'
+import { TONE_LABELS, type Focus, type Kind } from './focusModel.ts'
+import { Icon, type IconName } from './Icon.tsx'
 
-type LegendProps = { focus: Focus | null; browseKind: Kind; settingsOpen: boolean; grabbed: boolean }
-type Item = { icons: string[]; text: string; lit?: boolean; level?: Kind }
+const UNIT_PLURAL: Record<Kind, string> = { word: 'words', sentence: 'sentences', paragraph: 'paragraphs' }
 
-const browseItems: Item[] = [
-  { icons: ['☝️'], text: 'Words', level: 'word' },
-  { icons: ['✌️'], text: 'Sentences', level: 'sentence' },
-  { icons: ['🖐'], text: 'Paragraphs', level: 'paragraph' },
-  { icons: ['🤏'], text: 'Pinch to open' },
-  { icons: ['👉↕'], text: 'Point at the top or bottom edge to scroll' },
+type Mode = { focus: Focus | null; browseKind: Kind }
+
+export function ModeLabel({ focus, browseKind }: Mode) {
+  const label = (() => {
+    if (!focus) return <b>Browsing {UNIT_PLURAL[browseKind]}</b>
+    const original = focus.source.slice(focus.unit.range.start, focus.unit.range.end)
+    if (focus.unit.kind === 'word')
+      return (
+        <>
+          <b>Word</b> <span>{original}</span>
+        </>
+      )
+    if (focus.unit.kind === 'sentence')
+      return (
+        <>
+          <b>Sentence tone</b> <span>{TONE_LABELS[focus.sel]}</span>
+        </>
+      )
+    const s = focus.sel
+    return (
+      <>
+        <b>Paragraph length</b> <span>{s < 0 ? `Shorter, ${-s} of 3` : s > 0 ? `Longer, ${s} of 3` : 'Original'}</span>
+      </>
+    )
+  })()
+
+  return <div className="hm-label">{label}</div>
+}
+
+type Item = { icon: IconName; text: string; fingers?: string; section?: boolean }
+const browse: Item[] = [
+  { icon: 'word', text: 'Words', fingers: '1 finger' },
+  { icon: 'sentence', text: 'Sentences', fingers: '2 fingers' },
+  { icon: 'paragraph', text: 'Paragraphs', fingers: '4 fingers' },
+  { icon: 'pinch', text: 'Pinch to open', section: true },
+  { icon: 'scroll', text: 'Point at the top or bottom edge to scroll' },
 ]
 
-function legendItems(items: Item[]) {
-  return items.map(({ icons, text, lit, level }, index) => (
-    <span key={text} className={lit ? 'now' : undefined}>
-      {icons.map((icon, index) => <i key={index}>{icon}</i>)}
-      {' '}{level ? <em data-level={level}>{text}</em> : text}
-      {index < items.length - 1 && <b aria-hidden="true">{' · '}</b>}
-    </span>
-  ))
+function legendItems(items: Item[], level?: Kind) {
+  return (
+    <div className="hm-legend">
+      {items.map(({ icon, text, fingers, section }) => (
+        <div key={text} className={icon === level ? 'now' : undefined} data-section={section}>
+          <Icon name={icon} />
+          <span data-level={fingers ? icon : undefined}>{text}</span>
+          {fingers && <small>{fingers}</small>}
+        </div>
+      ))}
+    </div>
+  )
 }
 
-export function Legend(props: LegendProps) {
-  return <div className={props.focus || props.settingsOpen ? 'hm-legend' : 'hm-legend hm-legend-browse'}>{legendContent(props)}</div>
-}
-
-function legendContent({ focus, browseKind, settingsOpen, grabbed }: LegendProps) {
-  if (settingsOpen) return legendItems([
-    { icons: ['👉'], text: 'Point' },
-    { icons: ['🤏'], text: 'Pinch to choose' },
-    { icons: ['👎'], text: 'Thumbs down to close' },
+export function SettingsLegend() {
+  return legendItems([
+    { icon: 'word', text: 'Point' },
+    { icon: 'pinch', text: 'Pinch to choose' },
+    { icon: 'down', text: 'Thumbs down to close' },
   ])
-  if (!focus) return legendItems(browseItems.map(item => ({ ...item, lit: browseKind === item.level })))
-  const leave = { icons: ['👎'], text: 'Thumbs down to leave' }
+}
+
+export function Legend({ focus, browseKind, grabbed }: Mode & { grabbed: boolean }) {
+  if (!focus) return legendItems(browse, browseKind)
+  const leave: Item = { icon: 'down', text: 'Thumbs down to leave' }
   if (focus.status === 'loading') return legendItems([leave])
-  if (focus.status === 'failed') return legendItems([
-    { icons: ['🤏'], text: 'Pinch to try again' },
-    leave,
-  ])
+  if (focus.status === 'failed') return legendItems([{ icon: 'pinch', text: 'Pinch to try again' }, leave])
   if (grabbed) return legendItems([
-    { icons: ['↻'], text: 'Turn to explore' },
-    { icons: ['🖐'], text: 'Open your hand to let go' },
-    { icons: ['🤏'], text: 'Pinch to keep' },
+    { icon: 'turn', text: 'Turn to explore' },
+    { icon: 'paragraph', text: 'Open your hand to let go' },
+    { icon: 'pinch', text: 'Pinch to keep', section: true },
   ])
   return legendItems([
-    { icons: ['🖐'], text: 'Open your hand' },
-    { icons: ['↻'], text: 'Grab and turn to explore' },
-    { icons: ['🤏'], text: 'Pinch to keep' },
+    { icon: 'paragraph', text: 'Open your hand' },
+    { icon: 'turn', text: 'Grab and turn to explore' },
+    { icon: 'pinch', text: 'Pinch to keep', section: true },
     leave,
   ])
 }

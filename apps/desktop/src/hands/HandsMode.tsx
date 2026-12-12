@@ -10,7 +10,7 @@ import { previewFor } from './focusModel.ts'
 import { FocusOptions, useOptionDial } from './FocusOptions.tsx'
 import { FocusText } from './FocusText.tsx'
 import { HandBox } from './HandBox.tsx'
-import { Legend } from './Legend.tsx'
+import { Legend, ModeLabel, SettingsLegend } from './Legend.tsx'
 import type { HandPoint } from './pointer.ts'
 import { PointerDot } from './PointerDot.tsx'
 import type { HandsEvent } from './recognizer.ts'
@@ -184,14 +184,13 @@ export function HandsMode({ draft, provider, installed, onChange, onKeep, onOpen
   }
 
   // ---- render ---------------------------------------------------------------
+  const setup = needsCli || camera === 'card'
   const previewText = focus ? previewFor(focus, focus.sel) : null
   const words = wordCount(focus ? paragraphs.map((p) => (p.id === focus.unit.pid ? previewText! : p.text)).join('\n\n') : draft.text)
 
   return (
     <main className="hm" ref={screenRef}>
       <TopBar
-        focus={focus}
-        browseKind={browseKind}
         cameraOn={cameraOn}
         cameraBroken={cam === 'blocked' || cam === 'error'}
         words={words}
@@ -200,55 +199,72 @@ export function HandsMode({ draft, provider, installed, onChange, onKeep, onOpen
         onOpenSettings={onOpenSettings}
       />
 
-      <div ref={textRef} className={focus ? 'hm-text hm-browse hm-focusing' : 'hm-text hm-browse'}>
-        {focus ? (
-          <FocusText focus={focus} text={draft.text} paragraphs={paragraphs}>
-            <FocusOptions focus={focus} keep={keepOption} preview={options.mousePreview}
-              retry={() => openFocus(focus.unit)} leave={leave} />
-          </FocusText>
-        ) : (
-          <>
-            <EditText text={draft.text} paragraphs={paragraphs} segments={browse.segments} level={browseKind}
-              picked={browse.picked} onChange={onChange} caretRef={caretRef} />
-            {!draft.text.trim() && <button className="hm-chip hm-example" onClick={fillExample}>Try an example</button>}
-          </>
+      <div className="hm-workspace">
+        <div className="hm-page">
+          <div ref={textRef} className="hm-text">
+            {focus ? (
+              <FocusText focus={focus} text={draft.text} paragraphs={paragraphs}>
+                <FocusOptions focus={focus} keep={keepOption} preview={options.mousePreview}
+                  retry={() => openFocus(focus.unit)} leave={leave} />
+              </FocusText>
+            ) : (
+              <>
+                <EditText text={draft.text} paragraphs={paragraphs} segments={browse.segments} level={browseKind}
+                  picked={browse.picked} onChange={onChange} caretRef={caretRef} />
+                {!draft.text.trim() && <button className="hm-chip hm-example" onClick={fillExample}>Try an example</button>}
+              </>
+            )}
+          </div>
+
+          {cameraOn && !focus && <TextEdges textRef={textRef} content={draft.text}
+            lit={edges.lit?.element === textRef.current ? edges.lit.edge : null} />}
+        </div>
+
+        <aside className={setup ? 'hm-side hm-setup' : 'hm-side'} hidden={!cameraOn && !setup}>
+          {needsCli && (
+            <div className="hm-explain" role="region" aria-label="Install Claude Code or Codex">
+              <b>Install Claude Code or Codex</b>
+              <p>Pinchword writes its versions with Claude Code or Codex, through your own account. Neither is on this computer yet.</p>
+              <p>Install one and sign in once in a terminal. Pinchword finds it when you come back.</p>
+              <div className="hm-actions">
+                <button className="hm-btn primary" onClick={() => openInstallPage('claude')}>Get Claude Code</button>
+                <button className="hm-btn" onClick={() => openInstallPage('codex')}>Get Codex</button>
+                <button className="hm-btn" onClick={() => setInstallLater(true)}>Not now</button>
+              </div>
+            </div>
+          )}
+          {camera === 'card' && !needsCli && (
+            <div className="hm-explain" role="region" aria-label="Edit with your hands">
+              <b>Edit with your hands</b>
+              <p>Your camera turns on so Pinchword can follow your hands. Video never leaves this computer.</p>
+              <p>When you open a word, sentence or paragraph, your text goes to {provider === 'claude' ? 'Claude' : 'Codex'} to write the versions.</p>
+              <div className="hm-actions">
+                <button className="hm-btn primary" onClick={turnOnCamera}>
+                  Turn on camera
+                </button>
+                <button className="hm-btn" onClick={() => setCamera('off')}>
+                  Not now
+                </button>
+              </div>
+            </div>
+          )}
+          <HandBox on={cameraOn} cam={cam} hand={hand} videoRef={videoRef} canvasRef={canvasRef} retry={retry} />
+          {cameraOn && (
+            <div className="hm-guidance">
+              <ModeLabel focus={focus} browseKind={browseKind} />
+              {!settingsOpen && <Legend focus={focus} browseKind={browseKind} grabbed={options.grabbed} />}
+            </div>
+          )}
+        </aside>
+
+        {settingsOpen && (
+          <div className="hm-settings">
+            {children}
+            {cameraOn && <SettingsLegend />}
+          </div>
         )}
       </div>
-
-      {cameraOn && !focus && <TextEdges textRef={textRef} content={draft.text}
-        lit={edges.lit?.element === textRef.current ? edges.lit.edge : null} />}
-      <HandBox on={cameraOn} cam={cam} hand={hand} videoRef={videoRef} canvasRef={canvasRef} retry={retry} />
       {cameraOn && <PointerDot ref={dotRef} />}
-      {cameraOn && <Legend focus={focus} browseKind={browseKind} settingsOpen={settingsOpen} grabbed={options.grabbed} />}
-      {children}
-
-      {needsCli && (
-        <div className="hm-explain" role="region" aria-label="Install Claude Code or Codex">
-          <b>Install Claude Code or Codex</b>
-          <p>Pinchword writes its versions with Claude Code or Codex, through your own account. Neither is on this computer yet.</p>
-          <p>Install one and sign in once in a terminal. Pinchword finds it when you come back.</p>
-          <div className="hm-actions">
-            <button className="hm-btn primary" onClick={() => openInstallPage('claude')}>Get Claude Code</button>
-            <button className="hm-btn" onClick={() => openInstallPage('codex')}>Get Codex</button>
-            <button className="hm-btn" onClick={() => setInstallLater(true)}>Not now</button>
-          </div>
-        </div>
-      )}
-      {camera === 'card' && !needsCli && (
-        <div className="hm-explain" role="region" aria-label="Edit with your hands">
-          <b>Edit with your hands</b>
-          <p>Your camera turns on so Pinchword can follow your hands. Video never leaves this computer.</p>
-          <p>When you open a word, sentence or paragraph, your text goes to {provider === 'claude' ? 'Claude' : 'Codex'} to write the versions.</p>
-          <div className="hm-actions">
-            <button className="hm-btn primary" onClick={turnOnCamera}>
-              Turn on camera
-            </button>
-            <button className="hm-btn" onClick={() => setCamera('off')}>
-              Not now
-            </button>
-          </div>
-        </div>
-      )}
       {import.meta.env.DEV && recording && <div className="hm-rec">Recording hands. Press R again to save.</div>}
     </main>
   )

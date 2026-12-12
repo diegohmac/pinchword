@@ -1,18 +1,16 @@
 import { useEffect, useState } from 'react'
 import { applyUpdate, fetchUpdate, type UpdateOffer } from '../lib/api.ts'
-import { TONE_LABELS, type Focus, type Kind } from './focusModel.ts'
+import { Icon } from './Icon.tsx'
 
 /** How often the page asks the app whether it found a new version. The app itself checks every 4 hours. */
 const UPDATE_POLL_MS = 60_000
 
-const UNIT_PLURAL: Record<Kind, string> = { word: 'words', sentence: 'sentences', paragraph: 'paragraphs' }
+const logo = new URL('../../electron/icon.svg', import.meta.url).href
 
 type TopBarProps = {
-  focus: Focus | null
-  browseKind: Kind
   /** Whether the camera is following the hands, so browsing is on. */
   cameraOn: boolean
-  /** The camera was turned on but can't run. The corner says why. */
+  /** The camera was turned on but can't run. The hand panel says why. */
   cameraBroken: boolean
   words: number
   text: string
@@ -30,7 +28,11 @@ function CopyText({ text }: { text: string }) {
     return () => window.clearTimeout(t)
   }, [said])
   const copy = () => navigator.clipboard.writeText(text).then(() => setSaid('Copied'), () => setSaid('Couldn’t copy'))
-  return <button className="hm-exit" onClick={() => void copy()} aria-live="polite">{said ?? 'Copy text'}</button>
+  return (
+    <button className="hm-exit primary" onClick={() => void copy()} aria-live="polite">
+      <Icon name="copy" />{said ?? 'Copy text'}
+    </button>
+  )
 }
 
 /** Shows once the app has a new version: restart into it, or get it from the website. */
@@ -54,35 +56,12 @@ function UpdateButton() {
   )
 }
 
-export function TopBar({ focus, browseKind, cameraOn, cameraBroken, words, text, onTurnOnCamera, onOpenSettings }: TopBarProps) {
-  const label = (() => {
-    if (!focus) return <b>{cameraOn ? `Browsing ${UNIT_PLURAL[browseKind]}` : 'Pinchword'}</b>
-    const original = focus.source.slice(focus.unit.range.start, focus.unit.range.end)
-    if (focus.unit.kind === 'word')
-      return (
-        <>
-          <b>Word</b> <span>{original}</span>
-        </>
-      )
-    if (focus.unit.kind === 'sentence')
-      return (
-        <>
-          <b>Sentence tone</b> <span>{TONE_LABELS[focus.sel]}</span>
-        </>
-      )
-    const s = focus.sel
-    return (
-      <>
-        <b>Paragraph length</b> <span>{s < 0 ? `Shorter, ${-s} of 3` : s > 0 ? `Longer, ${s} of 3` : 'Original'}</span>
-      </>
-    )
-  })()
-
+export function TopBar({ cameraOn, cameraBroken, words, text, onTurnOnCamera, onOpenSettings }: TopBarProps) {
   return (
-    <div className="hm-top">
-      <div className="hm-label">{label}</div>
+    <header className="hm-top">
+      <div className="hm-brand"><img src={logo} alt="" />Pinchword</div>
       <div className="hm-right">
-        <span>{words === 1 ? '1 word' : `${words} words`}</span>
+        <span className="hm-count">{words === 1 ? '1 word' : `${words} words`}</span>
         <UpdateButton />
         {cameraOn && !cameraBroken && <span className="hm-camera-on">Camera on</span>}
         {onTurnOnCamera && (
@@ -91,10 +70,10 @@ export function TopBar({ focus, browseKind, cameraOn, cameraBroken, words, text,
           </button>
         )}
         <button className="hm-exit" onClick={onOpenSettings}>
-          Settings
+          <Icon name="settings" />Settings
         </button>
         <CopyText text={text} />
       </div>
-    </div>
+    </header>
   )
 }

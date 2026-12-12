@@ -7,7 +7,7 @@ export const BONES: [number, number][] = [
   [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17],
 ]
 
-/** The tips of every finger but the index, which gets its own colour. */
+/** The tips of every finger but the index, which gets a larger dot. */
 export const TIPS = [4, 12, 16, 20]
 
 export function drawOverlay(
@@ -26,7 +26,7 @@ export function drawOverlay(
   if (canvas.height !== H * dpr) canvas.height = H * dpr
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.clearRect(0, 0, W, H)
-  // The video covers the screen, so map through the same crop.
+  // Map the landmarks through the same crop as the video in the panel.
   const vw = video.videoWidth || 640
   const vh = video.videoHeight || 480
   const scale = Math.max(W / vw, H / vh)
@@ -34,10 +34,11 @@ export function drawOverlay(
   const tips = frame.hands.flatMap((h) => (h.landmarks[8] ? [toScreen(h.landmarks[8])] : []))
   const style = getComputedStyle(canvas)
   const marker = style.getPropertyValue('--hm-marker').trim() || '#f2cf45'
-  const ink = style.getPropertyValue('--hm-fg').trim() || '#1d1f23'
   // The whole hand, as the tracker sees it, so the writer can tell what shape it reads.
-  ctx.strokeStyle = `color-mix(in srgb, ${ink} 55%, transparent)`
-  ctx.lineWidth = 1.5
+  ctx.fillStyle = marker
+  ctx.strokeStyle = marker
+  ctx.lineWidth = 2
+  ctx.lineCap = 'round'
   for (const hand of frame.hands) {
     const pts = hand.landmarks.map(toScreen)
     ctx.beginPath()
@@ -49,7 +50,6 @@ export function drawOverlay(
       ctx.lineTo(pb.x, pb.y)
     }
     ctx.stroke()
-    ctx.fillStyle = `color-mix(in srgb, ${ink} 85%, transparent)`
     for (const i of TIPS) {
       const p = pts[i]
       if (!p) continue
@@ -58,7 +58,6 @@ export function drawOverlay(
       ctx.fill()
     }
   }
-  ctx.fillStyle = marker
   for (const t of tips) {
     ctx.beginPath()
     ctx.arc(t.x, t.y, 4, 0, Math.PI * 2)

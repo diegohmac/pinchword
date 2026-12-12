@@ -35,8 +35,10 @@ export function EditText({ text, paragraphs, segments, level, picked, onChange, 
       if (scroller) scroller.scrollTop = top
     }
     fit()
-    window.addEventListener('resize', fit)
-    return () => window.removeEventListener('resize', fit)
+    // Dismissing setup can change the column width without resizing the window.
+    const observer = new ResizeObserver(fit)
+    observer.observe(box.closest('.hm-text')!)
+    return () => observer.disconnect()
   }, [text])
 
   useLayoutEffect(() => {
@@ -58,6 +60,7 @@ export function EditText({ text, paragraphs, segments, level, picked, onChange, 
       <textarea
         ref={boxRef}
         className="hm-edit-input"
+        rows={1}
         aria-label="Text"
         placeholder="Type or paste your text here"
         value={text}

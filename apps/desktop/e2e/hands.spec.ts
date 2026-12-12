@@ -44,7 +44,7 @@ test('the page opens on an empty editor, and turning on the camera moves the poi
   await page.goto('/')
   await expect(page).toHaveTitle('Pinchword')
   const hands = page.getByRole('main')
-  await expect(hands.locator('.hm-label')).toHaveText('Pinchword')
+  await expect(hands.locator('.hm-brand')).toHaveText('Pinchword')
   await expect(script(page)).toHaveAttribute('placeholder', 'Type or paste your text here')
   await expect(script(page)).toBeFocused()
   await expect(hands.getByText('0 words')).toBeVisible()
@@ -94,7 +94,7 @@ test('pinch on a word, turn through its alternatives and pinch to keep', async (
   await page.screenshot({ path: 'test-results/shots/hands-2-loading.png' })
   await expect.poll(() => api.bodies[0]).toMatchObject({ word: 'basically', occurrence: 0 })
   expect(String(api.bodies[0]!.sentence)).toMatch(/^Everyone I knew/)
-  await expect(page.locator('.hm-legend')).toHaveText('👎 Thumbs down to leave')
+  await expect(page.locator('.hm-legend > div > span')).toHaveText(['Thumbs down to leave'])
   await sendPoint(page, { x: 300, y: 500 })
   await expect(page.locator('.hm-pointer')).toBeVisible()
   api.release()
@@ -109,7 +109,7 @@ test('pinch on a word, turn through its alternatives and pinch to keep', async (
   expect(stripBox.y).toBeGreaterThan(wordBox.y + wordBox.height)
   await expect(page.locator('.hm-dim').filter({ hasText: 'Everyone I knew' })).toBeVisible()
   await expect(button(page, 'basically')).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.locator('.hm-legend')).toHaveText(OPTIONS_LEGEND)
+  await expect(page.locator('.hm-legend > div > span')).toHaveText(OPTIONS_LEGEND)
   const selected = strip.locator('.hm-option[aria-pressed="true"]')
   await turnOptions(page, 'right')
   await expect(selected).toHaveText('basically')
@@ -140,7 +140,7 @@ test('pinch on a sentence, turn to a warmer tone and pinch to keep', async ({ pa
   await pinch(page)
   await expect(page.getByText('Writing warmer and colder versions. This takes about 10 seconds.')).toBeVisible()
   api.release()
-  await expect(page.locator('.hm-legend')).toHaveText(OPTIONS_LEGEND)
+  await expect(page.locator('.hm-legend > div > span')).toHaveText(OPTIONS_LEGEND)
   await expect(page.locator('.hm-label')).toHaveText('Sentence tone Original')
   await turnOptions(page, 'right')
   await expect(page.locator('.hm-label')).toHaveText('Sentence tone Warm')
@@ -166,7 +166,7 @@ test('pinch on a paragraph, turn to a shorter version and pinch to keep', async 
   await pinch(page)
   await expect(page.getByText('Writing shorter and longer versions. This takes about 10 seconds.')).toBeVisible()
   api.release()
-  await expect(page.locator('.hm-legend')).toHaveText(OPTIONS_LEGEND)
+  await expect(page.locator('.hm-legend > div > span')).toHaveText(OPTIONS_LEGEND)
   expect(api.bodies.map((b) => b.direction).sort()).toEqual(['longer', 'shorter'])
   const shorter = button(page, 'Shorter 18 words')
   await turnOptions(page, 'left')
@@ -295,7 +295,7 @@ test('Not now leaves the camera off with a button to turn it on later', async ({
   await script(page).fill(SCRIPT)
   await button(page, 'Not now').click()
   await expect(page.getByText('Edit with your hands')).toHaveCount(0)
-  await expect(page.locator('.hm-label')).toHaveText('Pinchword')
+  await expect(page.locator('.hm-brand')).toHaveText('Pinchword')
   await expect(page.getByRole('main').getByRole('button')).toHaveText(['Turn on camera', 'Settings', 'Copy text'])
   await button(page, 'Turn on camera').click()
   await expect(page.locator('.hm-label')).toHaveText('Browsing paragraphs')
@@ -375,8 +375,10 @@ test('typing keeps the pointing layer under the letters, and the text survives a
   const sizes = await page.evaluate(() => {
     const box = document.querySelector('.hm-edit-input')!.getBoundingClientRect()
     const mirror = document.querySelector('.hm-edit-mirror')!
-    const last = [...mirror.querySelectorAll('[data-pid]')].at(-1)!.getBoundingClientRect()
-    return { box: box.height, mirror: mirror.getBoundingClientRect().height, lastBottom: last.bottom, boxBottom: box.bottom }
+    const last = Array.from([...mirror.querySelectorAll('[data-pid]')].at(-1)!.getClientRects()).at(-1)!
+    // The span covers the letters. The textarea also includes half the line spacing below them.
+    const leading = (parseFloat(getComputedStyle(mirror).lineHeight) - last.height) / 2
+    return { box: box.height, mirror: mirror.getBoundingClientRect().height, lastBottom: last.bottom + leading, boxBottom: box.bottom }
   })
   expect(sizes.mirror).toBe(sizes.box)
   expect(Math.abs(sizes.boxBottom - sizes.lastBottom)).toBeLessThan(2)
@@ -385,4 +387,36 @@ test('typing keeps the pointing layer under the letters, and the text survives a
   await page.screenshot({ path: 'test-results/shots/editor-typed.png' })
   await page.reload()
   await expect(script(page)).toHaveValue(`${SCRIPT}\n\nA new closing line, typed by hand.`)
+})
+
+test('setup, camera and gestures stay outside the draft as the window changes size', async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 400 })
+  await page.goto('/')
+  const panel = page.locator('.hm-side')
+  const text = page.locator('.hm-text')
+  const checkPanel = async (below: boolean) => {
+    const area = (await text.boundingBox())!
+    const controls = (await panel.boundingBox())!
+    if (below) expect(controls.y).toBeGreaterThanOrEqual(area.y + area.height)
+    else expect(controls.x).toBeGreaterThanOrEqual(area.x + area.width)
+    expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true)
+    await expect(button(page, 'Copy text')).toBeInViewport({ ratio: 1 })
+  }
+  await checkPanel(true)
+  await page.screenshot({ path: 'test-results/shots/compact-setup.png' })
+  await button(page, 'Try an example').click()
+  await button(page, 'Turn on camera').click()
+  await expect(page.locator('.hm-edge-down')).toBeVisible()
+  await checkPanel(true)
+  await expect(page.locator('.hm-legend small').first()).toBeHidden()
+  await page.screenshot({ path: 'test-results/shots/compact-browse.png' })
+
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.setViewportSize({ width: 1100, height: 900 })
+  await expect(page.locator('.hm-legend small').first()).toBeVisible()
+  await checkPanel(false)
+  await holdShape(page, 'two')
+  await pointAt(page, page.locator('[data-unit="sentence"]').nth(1))
+  await expect(page.locator('.hm-glow')).toContainText('The man selling it')
+  await page.screenshot({ path: 'test-results/shots/browse-dark.png' })
 })

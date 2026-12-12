@@ -102,7 +102,7 @@ test('the hand can use everything in the top bar and Settings', async ({ page })
   await press(page.getByRole('button', { name: 'Settings' }))
   const panel = page.getByRole('dialog', { name: 'Model settings' })
   await expect(panel).toBeVisible()
-  await expect(page.locator('.hm-legend')).toHaveText('👉 Point · 🤏 Pinch to choose · 👎 Thumbs down to close')
+  await expect(page.locator('.hm-legend > div > span')).toHaveText(['Point', 'Pinch to choose', 'Thumbs down to close'])
   const radio = (name: string) => panel.getByRole('radio', { name, exact: true })
   for (const name of ['Sonnet 5.5', 'Medium', 'Codex', 'GPT 6 Luna', 'Fast']) {
     await press(radio(name))

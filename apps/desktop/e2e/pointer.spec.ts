@@ -52,6 +52,23 @@ const stubLengths = (page: Page) => page.route('**/api/variants', route => {
   return route.fulfill({ json: { variants: texts.map((text, index) => ({ text, stop: index + 1 })) } })
 })
 
+/** Check the lines themselves, since the text block also contains the space for the menu. */
+async function expectClearText(page: Page) {
+  const overlap = await page.locator('.hm-doc').evaluate(doc => {
+    const menu = doc.querySelector('.hm-pop')!.getBoundingClientRect()
+    const text = document.createTreeWalker(doc.querySelector('.hm-read')!, NodeFilter.SHOW_TEXT)
+    const range = document.createRange()
+    while (text.nextNode()) {
+      range.selectNodeContents(text.currentNode)
+      for (const line of range.getClientRects()) {
+        if (line.width && line.top < menu.bottom && line.bottom > menu.top) return text.currentNode.textContent
+      }
+    }
+    return null
+  })
+  expect(overlap).toBeNull()
+}
+
 async function openWordOptions(page: Page, original = 'basically') {
   if (await currentLevel(page).textContent() !== 'Words') await holdShape(page, 'one')
   await pointAt(page, word(page, original))
@@ -72,7 +89,7 @@ async function openLengthOptions(page: Page, phrase = 'Last year') {
 test('finger counts change the glow throughout the script at the same text size', async ({ page }) => {
   await openHands(page, SCRIPT)
   const legend = page.locator('.hm-legend')
-  const lit = legend.locator('.now')
+  const lit = legend.locator('.now span')
   const paragraphs = page.locator('.hm-edit-mirror [data-pid]')
   const fontSize = await paragraphs.first().evaluate(el => getComputedStyle(el).fontSize)
   const bounds = () => paragraphs.evaluateAll(nodes => nodes.map(node => {
@@ -86,14 +103,16 @@ test('finger counts change the glow throughout the script at the same text size'
   }
   const originalBounds = await bounds()
 
-  await expect(legend).toHaveText('☝️ Words · ✌️ Sentences · 🖐 Paragraphs · 🤏 Pinch to open · 👉↕ Point at the top or bottom edge to scroll')
-  await expect(lit).toHaveText('🖐 Paragraphs ·')
+  await expect(legend.locator('div > span')).toHaveText(['Words', 'Sentences', 'Paragraphs', 'Pinch to open', 'Point at the top or bottom edge to scroll'])
+  await expect(legend.locator('small')).toHaveText(['1 finger', '2 fingers', '4 fingers'])
+  await expect(legend.locator('svg')).toHaveCount(5)
+  await expect(lit).toHaveText('Paragraphs')
   await pointAt(page, paragraph(page, 'Last year'))
   await expect(glow(page)).toHaveText(/^Last year/)
 
   await holdShape(page, 'two')
   await expect(currentLevel(page)).toHaveText('Sentences')
-  await expect(lit).toHaveText('✌️ Sentences ·')
+  await expect(lit).toHaveText('Sentences')
   await expect(label(page)).toHaveText('Browsing sentences')
   await expect(page.locator('[data-unit="sentence"]')).toHaveCount(5)
   await pointAt(page, sentence(page, 'I used to replace'))
@@ -105,7 +124,7 @@ test('finger counts change the glow throughout the script at the same text size'
 
   await holdShape(page, 'one')
   await expect(currentLevel(page)).toHaveText('Words')
-  await expect(lit).toHaveText('☝️ Words ·')
+  await expect(lit).toHaveText('Words')
   await expect(label(page)).toHaveText('Browsing words')
   await expect(paragraphs).toHaveText(SCRIPT.split('\n\n'))
   await pointAt(page, word(page, 'basically'))
@@ -118,7 +137,7 @@ test('finger counts change the glow throughout the script at the same text size'
 
   await holdShape(page, 'four')
   await expect(currentLevel(page)).toHaveText('Paragraphs')
-  await expect(lit).toHaveText('🖐 Paragraphs ·')
+  await expect(lit).toHaveText('Paragraphs')
 })
 
 test('one finger changes level directly and keeps the scrolled part of the script visible', async ({ page }) => {
@@ -358,6 +377,7 @@ test('moving the pointer over word buttons leaves the preview in place', async (
     await expect(alternative).toHaveAttribute('aria-pressed', 'true')
   }
   await expect(mark(page)).toHaveText('totally')
+  await expectClearText(page)
   await page.screenshot({ path: 'test-results/shots/word-strip-preview.png', style: '.hm-video { visibility: hidden }' })
   const last = await targetPoint(button(page, 'basically'))
   await sendPoint(page, { x: last.x, y: last.y + 250 })
@@ -381,6 +401,7 @@ test('a narrow word strip keeps a wrapped preview and its choice visible', async
   await expect.poll(async () => (await page.locator('.hm-strip').boundingBox())!.y).toBeGreaterThan(lines.at(-1)!)
   await expect(button(page, 'almost entirely')).toBeInViewport({ ratio: 1 })
   await sendPoint(page, { type: 'lost' })
+  await expectClearText(page)
   await page.screenshot({ path: 'test-results/shots/word-narrow.png' })
 })
 
@@ -401,7 +422,7 @@ test('grabbing like a dial and turning steps through the options, and a pinch ke
   await expect(ring).not.toHaveClass(/dial/)
   await move('grab', 0)
   await expect(ring).toHaveClass(/dial/)
-  await expect(page.locator('.hm-legend')).toHaveText('↻ Turn to explore · 🖐 Open your hand to let go · 🤏 Pinch to keep')
+  await expect(page.locator('.hm-legend > div > span')).toHaveText(['Turn to explore', 'Open your hand to let go', 'Pinch to keep'])
   await expect(ring).toHaveCSS('width', '44px')
   const place = await ring.evaluate(el => el.style.transform)
   await move('grab', 25)
@@ -417,7 +438,7 @@ test('grabbing like a dial and turning steps through the options, and a pinch ke
   await expect(pressed).toHaveText('Warm')
   await move('flat', 55)
   await expect(ring).not.toHaveClass(/dial/)
-  await expect(page.locator('.hm-legend')).toHaveText(OPTIONS_LEGEND)
+  await expect(page.locator('.hm-legend > div > span')).toHaveText(OPTIONS_LEGEND)
   await move('flat', 0)
   await expect(pressed).toHaveText('Warm')
 
@@ -440,7 +461,7 @@ for (const [shape, pinched, kind] of [['two', 'pinchTwo', 'sentence'], ['two', '
     await hold(pinched)
     await expect(glow(page)).toHaveAttribute('data-unit', kind)
     await hold(shape)
-    await expect(page.locator('.hm-legend')).toHaveText(OPTIONS_LEGEND)
+    await expect(page.locator('.hm-legend > div > span')).toHaveText(OPTIONS_LEGEND)
     // Wait out the pause after a click, then pinch away from the options.
     for (const pose of [shape, shape, shape, pinched, shape] as const) await moveHand(page, pose, 0)
     await expect(label(page)).toHaveText(`Browsing ${kind}s`)
@@ -459,7 +480,7 @@ test('letting go of a small dial with the thumb on the fingertips keeps nothing 
   await moveHand(page, 'flat', 25)
   await moveHand(page, 'flat', 25, 0)
   await expect(pressed).toHaveText('Warm')
-  await expect(page.locator('.hm-legend')).toHaveText(OPTIONS_LEGEND)
+  await expect(page.locator('.hm-legend > div > span')).toHaveText(OPTIONS_LEGEND)
 })
 
 test('turning to a warmer tone underlines changed words and a pinch keeps it', async ({ page }) => {
@@ -467,7 +488,7 @@ test('turning to a warmer tone underlines changed words and a pinch keeps it', a
   await openHands(page, SCRIPT)
   await openToneOptions(page)
   await expect(page.locator('.hm-strip .hm-option')).toHaveText(['Colder', 'Cold', 'Original', 'Warm', 'Warmer'])
-  await expect(page.locator('.hm-legend')).toHaveText(OPTIONS_LEGEND)
+  await expect(page.locator('.hm-legend > div > span')).toHaveText(OPTIONS_LEGEND)
   const warm = button(page, 'Warm')
   await turnOptions(page, 'right')
   await expect(warm).toHaveAttribute('aria-pressed', 'true')
@@ -478,6 +499,7 @@ test('turning to a warmer tone underlines changed words and a pinch keeps it', a
     rewritten,
   ))
   await expect(page.locator('.hm-tone-changed').first()).toHaveCSS('text-decoration-line', 'underline')
+  await expectClearText(page)
   await page.screenshot({ path: 'test-results/shots/tone-strip-preview.png', style: '.hm-video { visibility: hidden }' })
   await pinch(page)
   await expect(currentLevel(page)).toHaveText('Sentences')
@@ -488,7 +510,7 @@ test('length options show word counts, preview in place and keep with a pinch', 
   await stubLengths(page)
   await openHands(page, SCRIPT)
   await openLengthOptions(page)
-  await expect(page.locator('.hm-legend')).toHaveText(OPTIONS_LEGEND)
+  await expect(page.locator('.hm-legend > div > span')).toHaveText(OPTIONS_LEGEND)
   const strip = page.locator('.hm-strip')
   await expect(strip.getByRole('button', { name: /^Shorter/ })).toHaveCount(3)
   await expect(strip.getByRole('button', { name: /^Longer/ })).toHaveCount(3)
@@ -508,6 +530,7 @@ test('length options show word counts, preview in place and keep with a pinch', 
   const changed = SCRIPT.replace(ORIGINAL_PARAGRAPH, SHORTER[1]!)
   await expect(page.locator('.hm-read')).toHaveText(changed)
   await expect(page.locator('.hm-right').getByText(wordCount(changed) + ' words')).toBeVisible()
+  await expectClearText(page)
   await page.screenshot({ path: 'test-results/shots/length-strip-preview.png', style: '.hm-video { visibility: hidden }' })
   await pinch(page)
   await expect(currentLevel(page)).toHaveText('Paragraphs')
@@ -569,7 +592,8 @@ test('after a failure the hand can press either button, try again anywhere, or l
   await openWordOptions(page)
   const card = page.getByRole('alert')
   await expect(card).toContainText('Claude Code couldn’t write usable versions. Try again. Your text is unchanged.')
-  await expect(page.locator('.hm-legend')).toHaveText('🤏 Pinch to try again · 👎 Thumbs down to leave')
+  await expect(page.locator('.hm-legend > div > span')).toHaveText(['Pinch to try again', 'Thumbs down to leave'])
+  await expectClearText(page)
   await page.screenshot({ path: 'test-results/shots/failure-card.png', style: '.hm-video { visibility: hidden }' })
   await thumbsDown(page)
   await expect(card).toHaveCount(0)

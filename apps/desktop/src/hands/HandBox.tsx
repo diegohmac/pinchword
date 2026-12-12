@@ -1,4 +1,4 @@
-// The corner that's about the writer's hand: the hand as the tracker sees it, what to do while there's none,
+// The hand panel: the hand as the tracker sees it, what to do while there's none,
 // and what went wrong with the camera. Nothing about the camera ever shows in the writing area.
 import type { RefObject } from 'react'
 import type { TrackerStatus } from '../camera/handTracker.ts'

@@ -1,87 +1,101 @@
 :root {
-  --background: #f6f6f4;
-  --foreground: #1b1d21;
-  --muted-foreground: #6b6f78;
-  --card: #ffffff;
-  --border: #e1e2e6;
-  --primary: #2f63e8;
-  --primary-foreground: #ffffff;
-  --success: #1b8a5a;
-  --warning: #b8650a;
-  --destructive: #c4372f;
-  --tone-cool: #3d7be0;
-  --radius: 10px;
+  color-scheme: light dark;
+  --hm-bg: #fbfaf6;
+  --hm-fg: #202125;
+  --hm-panel: #f1f0eb;
+  --hm-surface: #fff;
+  --hm-line: #deddd6;
+  --hm-guide: #60636b;
+  --hm-glow: #fbe9a2;
+  --hm-marker: #f5d252;
+  --hm-on-marker: #202125;
+  --hm-dim: color-mix(in srgb, var(--hm-fg) 62%, var(--hm-bg));
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
-  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
-  --seg: color-mix(in oklab, var(--muted-foreground) 30%, transparent);
-  color-scheme: light dark;
+  --serif: 'Iowan Old Style', Georgia, serif;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #121315;
-    --foreground: #eceef2;
-    --muted-foreground: #9196a1;
-    --card: #1a1c1f;
-    --border: #2c2f35;
-    --primary: #4a7dff;
-    --success: #3fbf86;
-    --warning: #f0a040;
-    --destructive: #ff6b5e;
+    --hm-bg: #16171a;
+    --hm-fg: #efeee9;
+    --hm-panel: #202126;
+    --hm-surface: #292b30;
+    --hm-line: #36383f;
+    --hm-guide: #b7b7bd;
+    --hm-glow: #594d22;
+    --hm-marker: #f6d855;
   }
 }
-
 * { box-sizing: border-box; }
-html, body { margin: 0; background: var(--background); color: var(--foreground); font-family: var(--font-sans); }
-button { font: inherit; cursor: pointer; }
-:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-
-.app { max-width: 780px; margin: 0 auto; padding: 24px 16px 120px; }
-.win { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); overflow: hidden; }
-.note { font-size: 12px; color: var(--muted-foreground); margin: 12px 0 0; line-height: 1.45; }
-
-.btn { font-size: 13px; padding: 6px 11px; border-radius: calc(var(--radius) - 2px); border: 1px solid var(--border); background: transparent; color: var(--foreground); white-space: nowrap; }
-.btn:disabled { opacity: .45; cursor: default; }
-.btn.primary { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
-
-
-.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 50; display: flex; gap: 14px; align-items: center; padding: 11px 16px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--border); box-shadow: 0 6px 24px rgb(0 0 0 / .18); font-size: 13px; white-space: nowrap; }
-
+body { margin: 0; background: var(--hm-bg); color: var(--hm-fg); font: 14px/1.45 var(--font-sans); }
+button {
+  background: transparent; color: inherit; font: inherit; font-weight: 500; cursor: pointer;
+  border: 1px solid var(--hm-line); border-radius: 8px; padding: 8px 13px;
+}
+button:disabled { opacity: .46; cursor: default; }
+button.primary, .segs button.on { background: var(--hm-fg); color: var(--hm-bg); border-color: var(--hm-fg); }
+button:enabled:hover { border-color: var(--hm-guide); }
+button:enabled:active { opacity: .8; }
+button:focus-visible { outline: 2px solid var(--hm-fg); outline-offset: 2px; }
+.hm-icon { flex: none; width: 1.25em; height: 1.25em; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
 
-/* ---- the editor: a plain page, with the hands editing on top once the camera is on ---- */
-.hm {
-  --hm-bg: #fbfaf7; --hm-fg: #1d1f23; --hm-surface: #ffffff; --hm-line: #e4e2dc;
-  --hm-dim: rgb(29 31 35 / .35); --hm-guide: #6b6f78;
-  --hm-glow: rgb(242 207 69 / .38); --hm-marker: #f2cf45; --hm-on-marker: #1d1f23;
-  --hm-fs: clamp(17px, 1.55vw, 28px); --hm-bar: calc(var(--hm-fs) * 2.5);
-  position: fixed; inset: 0; z-index: 40; overflow: hidden; background: var(--hm-bg); color: var(--hm-fg);
-  --hm-text-top: calc(var(--hm-bar) + 4vh); --hm-text-bottom: 12vh;
-  font-size: var(--hm-fs);
+/* The writing area owns its scroll edges. Neither the toolbar nor the hand panel floats over it. */
+.hm { position: fixed; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.hm-top, .hm-brand, .hm-right, .hm-camera-on, .hm-exit { display: flex; align-items: center; white-space: nowrap; }
+.hm-top { padding: 12px 20px; gap: 16px; border-bottom: 1px solid var(--hm-line); }
+.hm-brand { gap: 9px; font: 700 23px/1 Georgia, serif; letter-spacing: -.04em; }
+.hm-brand img { width: 35px; height: 35px; margin: -3.5px; }
+.hm-right { flex: 1; flex-wrap: wrap; justify-content: flex-end; gap: 8px 12px; }
+.hm-count { color: var(--hm-guide); font-variant-numeric: tabular-nums; margin-right: auto; }
+.hm-camera-on { gap: 7px; margin-right: 8px; }
+.hm-camera-on::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #32a476; }
+.hm-exit { gap: 8px; }
+.hm-workspace { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); }
+.hm-page { position: relative; min-width: 0; min-height: 0; }
+.hm-text {
+  position: absolute; inset: 0; overflow-y: auto; overflow-anchor: none; overflow-wrap: anywhere;
+  --line-height: 1.63;
+  font: clamp(18px, 2vw, 28px)/var(--line-height) var(--serif);
+  padding: clamp(20px, 5.5vh, 68px) max(4.5%, (100% - 33em) / 2);
 }
-@media (prefers-color-scheme: dark) {
-  .hm {
-    --hm-bg: #16171a; --hm-fg: #eceef2; --hm-surface: #1f2125; --hm-line: #2e3036;
-    --hm-dim: rgb(236 238 242 / .32); --hm-guide: #9196a1;
-    --hm-glow: rgb(246 226 122 / .22); --hm-marker: #f6e27a; --hm-on-marker: #16171a;
-  }
+
+/* Setup and the live hand share the margin. Keep the video mounted and transparent for tracking. */
+.hm-side {
+  width: clamp(260px, 23vw, 320px); padding: 20px; overflow: auto; scrollbar-width: thin;
+  background: var(--hm-panel); border-left: 1px solid var(--hm-line);
 }
-/* The tracked hand, small in the corner. The camera image is never shown: the video only feeds
-   the tracker, so it stays in the page (a hidden video can stop giving frames) but see-through. */
+.hm-setup { width: 335px; padding: 25px; }
+.hm-explain { font-size: 15px; line-height: 1.55; }
+.hm-explain > b, .settings-panel h3 { display: block; font: 600 23px/1.18 Georgia, serif; letter-spacing: -.02em; margin: 6px 0 16px; }
+.hm-explain p { margin: 12px 0; }
+.hm-actions, .hm-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.hm-actions button { font-size: 14px; }
+.hm-explain + .hm-peek { margin-top: 18px; }
 .hm-peek {
-  position: absolute; right: 16px; bottom: calc(var(--hm-text-bottom) + 8px); width: clamp(184px, 13vw, 230px); aspect-ratio: 4 / 3;
-  overflow: hidden; border-radius: 8px; border: 1px solid var(--hm-line); background: var(--hm-surface); pointer-events: none;
+  position: relative; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 12px;
+  pointer-events: none; color: white; background: radial-gradient(#ffffff16 1px, transparent 1px) center / 14px 14px, #22252a;
 }
-.hm-peek[hidden] { display: none; }
-.hm-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
-.hm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-/* Until a hand is found: a dotted one in its place, and what to do. */
-.hm-ghost { position: absolute; left: 0; top: 9%; width: 100%; height: 56%; fill: none; stroke: var(--hm-guide); stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: .5 3.6; }
-.hm-ghost circle { fill: var(--hm-guide); stroke: none; }
-.hm-peek p { position: absolute; left: 8px; right: 8px; top: 70%; margin: 0; text-align: center; font-size: 13px; line-height: 1.35; }
-.hm-peek small { display: block; font-size: 12px; color: var(--hm-guide); }
+.hm-video, .hm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hm-video { object-fit: cover; opacity: 0; }
+.hm-ghost { position: absolute; left: 0; top: 8%; width: 100%; height: 54%; fill: none; stroke: var(--hm-marker); stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: .5 3.6; }
+.hm-ghost circle { fill: var(--hm-marker); stroke: none; }
+.hm-peek p { position: absolute; inset: auto 6px 10%; margin: 0; text-align: center; font-size: 13px; line-height: 1.35; }
+.hm-peek small { display: block; font-size: 12px; color: #ddd; }
+.hm-guidance { margin-top: 18px; min-width: 0; }
+.hm-label { max-height: 2.9em; overflow: auto; font-size: 16px; letter-spacing: -.02em; margin-bottom: 16px; overflow-wrap: anywhere; }
+.hm-label b { font-weight: 650; }
+.hm-label span { color: var(--hm-guide); margin-left: .25em; }
+.hm-legend { display: grid; gap: 4px; }
+.hm-legend > div { display: flex; align-items: center; gap: 13px; min-height: 49px; padding: 7px 10px; border-radius: 9px; }
+.hm-legend .hm-icon { width: 27px; height: 27px; }
+.hm-legend small { color: var(--hm-guide); margin-left: auto; white-space: nowrap; font-size: 12px; font-weight: 400; }
+.hm-legend .now { background: var(--hm-glow); font-weight: 600; }
+.hm-legend [data-section] { border-top: 1px solid var(--hm-line); border-radius: 0; margin-top: 12px; padding-top: 19px; }
+.hm-rec { position: fixed; right: 3vw; bottom: 22px; padding: 4px 10px; border-radius: 6px; background: var(--hm-marker); color: var(--hm-on-marker); }
+
 .hm-pointer {
   /* --pinch runs from 0 (thumb and index apart) to 1 (touching): the ring closes as a click comes. */
   --pinch: 0;
@@ -102,28 +116,6 @@ button { font: inherit; cursor: pointer; }
 }
 .hm-pointer.filled { width: 10px; height: 10px; background-color: var(--hm-fg); }
 .hm-pointer.dial.filled::after { display: none; }
-.hm-top {
-  position: absolute; left: 0; right: 0; top: 0; height: var(--hm-bar); padding: 0 16px; border-bottom: 1px solid var(--hm-line);
-  display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: .7em;
-}
-.hm-label b { font-weight: 600; }
-.hm-label span { color: var(--hm-guide); margin-left: .3em; }
-.hm-right { display: flex; gap: 10px; align-items: center; color: var(--hm-guide); }
-.hm-right > span:first-child { margin-right: 6px; }
-.hm-exit { font: inherit; color: var(--hm-fg); background: var(--hm-surface); border: 1px solid var(--hm-line); border-radius: 6px; padding: 4px 10px; }
-.hm-update { background: var(--hm-marker); border-color: var(--hm-marker); color: var(--hm-on-marker); font-weight: 600; }
-.hm-exit kbd { font-family: var(--font-mono); font-size: .8em; opacity: .7; margin-left: 6px; }
-.hm-camera-on {
-  color: var(--success); border: 1px solid color-mix(in oklab, var(--success) 35%, transparent);
-  background: color-mix(in oklab, var(--success) 8%, transparent); border-radius: 6px; padding: 4px 10px;
-}
-.hm-camera-on::before { content: '● '; font-size: .7em; vertical-align: .15em; }
-.hm-text { position: absolute; left: 4vw; top: var(--hm-text-top); bottom: var(--hm-text-bottom); width: min(44vw, 34em); overflow-y: auto; font-family: var(--serif); line-height: 1.55; }
-.hm-text p { margin: 0 0 .7em; }
-/* The text column sits in the middle of the page and the whole width scrolls, like a document. */
-.hm-text.hm-browse { left: 0; right: 0; width: auto; padding: 4px max(16px, calc((100% - 34em) / 2)); overflow-wrap: anywhere; }
-/* Opening options swaps the text box for a copy with room around it; the app keeps the scroll itself. */
-.hm-text { overflow-anchor: none; }
 .hm-edit { position: relative; }
 /* The pointing layer, the text box and the text under open options lay out the same letters in the same places. */
 .hm-edit-mirror, .hm-edit-input, .hm-read {
@@ -139,7 +131,7 @@ button { font: inherit; cursor: pointer; }
   background: transparent; color: var(--hm-fg); caret-color: var(--hm-fg); outline: none;
 }
 .hm-edit-input::placeholder { color: var(--hm-dim); }
-.hm .hm-chip.hm-example { font-family: var(--font-sans); font-size: .68em; margin-top: 1em; }
+.hm-example { font: 500 14px/1.4 var(--font-sans); margin-top: 16px; }
 .hm-glow {
   color: var(--hm-fg); background: var(--hm-glow); box-shadow: 0 0 0 3px var(--hm-glow);
   border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone;
@@ -151,16 +143,18 @@ button { font: inherit; cursor: pointer; }
 .hm-spinner { display: inline-block; width: .9em; height: .9em; margin-right: .6em; vertical-align: -.12em; border-radius: 50%; border: 2px solid var(--hm-line); border-top-color: var(--hm-fg); animation: hm-spin .9s linear infinite; }
 @keyframes hm-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .hm-spinner { animation: none; } }
-.hm .hm-chip {
-  box-sizing: border-box; font: inherit; line-height: 1.2; padding: .4em .95em;
-  border: 1px solid var(--hm-line); border-radius: 999px;
-  background: var(--hm-surface); color: var(--hm-fg); white-space: nowrap;
-}
-.hm .hm-chip.primary { background: var(--hm-fg); color: var(--hm-bg); border-color: var(--hm-fg); }
 /* ---- options, opened at the text ---- */
 /* Room above and below the text, so a strip or menu fits even at the very top or bottom. */
 .hm-doc { position: relative; padding-block: 5em 60vh; }
 .hm-read { color: var(--hm-fg); }
+/* A zero width character adds leading on just one side of the selected line.
+   Keep the same line breaks while making room for the measured options. */
+.hm-doc-word .hm-unit::after, .hm-doc-sentence .hm-unit::before, .hm-doc-paragraph .hm-unit::before {
+  content: '\2060';
+  line-height: calc(var(--line-height) * 1em + var(--room, 0px));
+  vertical-align: calc(var(--room, 0px) / 2);
+}
+.hm-doc-word .hm-unit::after { vertical-align: calc(var(--room, 0px) / -2); }
 /* No padding on the marked word, so the text around it doesn't shift. */
 .hm-read .hm-mark { padding: 0; box-shadow: 0 0 0 2px var(--hm-marker); }
 .hm-pop { position: absolute; left: 0; z-index: 2; font-family: var(--font-sans); }
@@ -168,62 +162,109 @@ button { font: inherit; cursor: pointer; }
 .hm-pop-word { width: max-content; max-width: 100%; }
 .hm-strip, .hm-card {
   background: var(--hm-surface); border: 1px solid var(--hm-line); border-radius: 12px;
-  box-shadow: 0 10px 30px rgb(0 0 0 / .12);
+  box-shadow: 0 5px 16px rgb(38 34 9 / .09), 0 1px 3px rgb(32 21 3 / .05);
 }
 .hm-strip { display: flex; align-items: center; gap: 6px; padding: 4px; }
 .hm-choices { flex: 1; min-width: 0; display: flex; gap: 4px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
 .hm-option {
-  flex: 1 0 auto; border: 0; border-radius: 8px; padding: .7em .5em;
-  font: inherit; font-size: .72em; line-height: 1.25; text-align: center;
+  flex: 1 0 auto; border: 0; border-radius: 8px; padding: .65em .8em;
+  font: inherit; font-size: clamp(14px, .7em, 18px); line-height: 1.4; text-align: center;
   background: transparent; color: var(--hm-guide);
 }
-.hm-pop-word .hm-option { font-family: var(--serif); }
-.hm-option.orig { color: var(--hm-fg); font-style: italic; }
+
+.hm-option.orig { font-style: italic; }
+.hm-pop-word .orig { border-left: 1px solid var(--hm-line); }
+.hm-option[aria-pressed="false"]:hover { color: var(--hm-fg); }
+.hm-option:focus-visible { outline-offset: -2px; }
 .hm-option small { display: block; font-size: .85em; margin-top: .2em; font-style: normal; }
 .hm-option[aria-pressed="true"] { background: var(--hm-marker); color: var(--hm-on-marker); font-weight: 600; }
 .hm-strip-note { font-size: .68em; color: var(--hm-guide); margin: .5em .3em 0; }
-.hm-card { padding: .7em .85em; font-size: .72em; line-height: 1.45; }
-.hm-pop-word .hm-card { max-width: 22em; }
-.hm-card-actions { display: flex; gap: 8px; margin-top: .7em; }
+.hm-card { padding: 14px 16px; font-size: 14px; line-height: 1.45; }
+.hm-pop-word .hm-card { max-width: 32em; }
+.hm-card-actions { margin-top: 10px; }
 /* Pointing into these scrolls the text (src/hands/edgeScroll.ts). Their height matches edgeSize. */
 .hm-edge { position: absolute; left: 0; right: 0; height: clamp(40px, 10vh, 96px); display: grid; place-items: center; pointer-events: none; z-index: 1; }
-.hm-edge-up { top: var(--hm-text-top); background: linear-gradient(var(--hm-bg) 15%, transparent); }
-.hm-edge-down { bottom: var(--hm-text-bottom); background: linear-gradient(transparent, var(--hm-bg) 85%); }
+.hm-edge-up { top: 0; background: linear-gradient(var(--hm-bg) 15%, transparent); }
+.hm-edge-down { bottom: 0; background: linear-gradient(transparent, var(--hm-bg) 85%); }
 .hm-edge span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; font-size: 13px; color: var(--hm-guide); opacity: .55; transition: opacity .15s, background .15s; }
 .hm-edge[data-lit] span { opacity: 1; color: var(--hm-on-marker); background: var(--hm-marker); box-shadow: 0 0 0 5px var(--hm-glow); }
 .hm-edge-up[data-lit] { background: linear-gradient(color-mix(in oklab, var(--hm-marker) 26%, transparent), color-mix(in oklab, var(--hm-marker) 16%, transparent) 60%, transparent); border-top: 2px solid var(--hm-marker); }
 .hm-edge-down[data-lit] { background: linear-gradient(transparent, color-mix(in oklab, var(--hm-marker) 16%, transparent) 40%, color-mix(in oklab, var(--hm-marker) 26%, transparent)); border-bottom: 2px solid var(--hm-marker); }
-/* Settings scrolls the same way. The line marks the edge that's scrolling. */
-.settings-panel[data-edge="up"] { box-shadow: inset 0 3px 0 var(--hm-marker, #f2cf45), 0 8px 28px rgb(0 0 0 / .18); }
-.settings-panel[data-edge="down"] { box-shadow: inset 0 -3px 0 var(--hm-marker, #f2cf45), 0 8px 28px rgb(0 0 0 / .18); }
-.hm-legend { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px 22px; padding: 10px 16px; font-size: .66em; color: var(--hm-guide); background: var(--hm-bg); border-top: 1px solid var(--hm-line); }
-.hm-legend-browse { column-gap: 8px; }
-.hm-legend b { color: var(--hm-guide); font-weight: normal; }
-.hm-legend em { font-style: normal; }
-.hm-legend span { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
-.hm-legend i { font-style: normal; display: inline-grid; place-items: center; min-width: 1.7em; height: 1.7em; border-radius: 5px; background: color-mix(in oklab, var(--hm-fg) 7%, transparent); color: var(--hm-fg); font-weight: 600; font-family: var(--font-sans); }
-.hm-legend .now { color: var(--hm-fg); font-weight: 600; }
-.hm-legend .now i { background: var(--hm-marker); color: var(--hm-on-marker); }
-.hm-rec { position: absolute; right: 3vw; bottom: 22px; font-size: .72em; color: var(--hm-on-marker); background: var(--hm-marker); padding: 4px 10px; border-radius: 6px; }
-.hm-explain { position: absolute; right: 4vw; bottom: 8vh; width: min(24em, calc(100vw - 32px)); padding: 20px 22px; border: 1px solid var(--hm-line); border-radius: var(--radius); background: var(--hm-surface); box-shadow: 0 8px 28px rgb(0 0 0 / .12); font-size: .8em; line-height: 1.5; }
-.hm-explain p { margin: 6px 0 0; }
-/* A problem takes the place of the tracked hand. */
-.hm-problem { right: 16px; bottom: calc(var(--hm-text-bottom) + 8px); font-size: 14px; }
-.hm-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.hm-btn { font: inherit; white-space: nowrap; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--hm-line); background: transparent; color: var(--hm-fg); }
-.hm-btn.primary { background: var(--hm-fg); color: var(--hm-bg); border-color: var(--hm-fg); }
-.hm button:focus-visible { outline: 2px solid var(--hm-marker); outline-offset: 2px; }
-/* ---- model settings ---- */
-.settings-panel { position: fixed; top: 64px; right: 24px; z-index: 60; width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 88px); overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--foreground); font-family: var(--font-sans); padding: 18px 20px; box-shadow: 0 8px 28px rgb(0 0 0 / .18); font-size: 13px; }
-.settings-panel h3 { margin: 0 0 4px; font-size: 15px; }
-.settings-panel .row { margin-top: 14px; }
-.settings-panel .lbl { display: block; font-size: 12px; color: var(--muted-foreground); margin-bottom: 6px; }
-.settings-panel .segs { display: flex; flex-wrap: wrap; gap: 6px; }
-.settings-panel .segs button { font: inherit; font-size: 13px; padding: 6px 11px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--foreground); }
-.settings-panel .segs button.on { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
-.settings-panel .segs button:disabled { color: color-mix(in oklab, var(--muted-foreground) 60%, transparent); cursor: default; }
-.settings-panel .hint { font-size: 12px; color: var(--muted-foreground); margin: 6px 0 0; line-height: 1.45; }
-.settings-panel .hint.missing { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-.settings-panel .hint.missing button { font: inherit; color: var(--foreground); padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; background: transparent; }
-.settings-panel .foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 18px; }
+
+/* The sheet scrolls independently so its gesture instructions stay in view. */
+.hm-settings {
+  position: absolute; inset: 0 0 0 auto; z-index: 60; width: min(460px, 100%);
+  display: flex; flex-direction: column; border-left: 1px solid var(--hm-line);
+  background: var(--hm-surface); box-shadow: -12px 0 40px rgb(24 19 3 / .07);
+}
+.settings-panel { position: relative; z-index: 1; flex: 1; overflow-y: auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; }
+.settings-panel[data-edge="up"] { box-shadow: inset 0 3px var(--hm-marker); }
+.settings-panel[data-edge="down"] { box-shadow: inset 0 -3px var(--hm-marker); }
+.settings-panel h3 { margin-bottom: 2px; }
+.settings-panel .lbl { display: block; font-weight: 600; margin-bottom: 6px; }
+.settings-panel .segs, .settings-panel .missing { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.settings-panel .segs button, .settings-panel .missing button { font-size: 13px; padding: 6px 9px; border-radius: 7px; }
+.settings-panel .hint { margin: 6px 0 0; color: var(--hm-guide); font-size: 13px; }
+.settings-panel .missing button { color: var(--hm-fg); }
+.settings-panel .foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; }
 .settings-panel .foot .hint { margin: 0; }
+.hm-settings .hm-legend { display: flex; flex-wrap: wrap; margin: 0 20px; justify-content: space-between; border-top: 1px solid var(--hm-line); }
+.hm-settings .hm-legend > div { gap: 5px; padding: 6px 0; font-size: 12px; }
+.hm-settings .hm-icon { width: 21px; height: 21px; }
+
+@media (max-width: 860px), (max-height: 680px) {
+  .hm-top { gap: 10px; padding: 9px 12px; font-size: 13px; }
+  .hm-brand { font-size: 19px; gap: 7px; }
+  .hm-brand img { width: 28px; height: 28px; margin: -3px; }
+  .hm-right { gap: 6px; }
+  .hm-exit { padding: 6px 9px; gap: 5px; }
+  .hm-camera-on { margin-right: 3px; }
+  .hm-side { padding: 14px; }
+  .hm-peek { max-width: 220px; margin-inline: auto; }
+  .hm-legend > div { min-height: 36px; padding: 5px 8px; gap: 9px; }
+  .hm-legend .hm-icon { width: 23px; height: 23px; }
+  .hm-legend [data-section] { margin-top: 5px; padding-top: 9px; }
+  .hm-label, .hm-guidance { margin-block: 10px; }
+}
+
+/* At compact sizes the panel takes its own row, outside the document's scrollport. */
+@media (max-width: 800px), (max-height: 510px) {
+  .hm-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .hm-side:not([hidden]) {
+    display: grid; grid-template-columns: minmax(0, 1fr) 128px; gap: 8px; align-items: center;
+    border: 0; border-top: 1px solid var(--hm-line); width: auto; max-height: 50vh; padding: 10px 12px;
+  }
+  .hm-peek { grid-column: 2; grid-row: 1; }
+  .hm-ghost { top: 4%; height: 46%; }
+  .hm-peek p { bottom: 6%; inset-inline: 3px; font-size: 12px; }
+  .hm-peek small { font-size: 11px; }
+  .hm-peek:has(small) .hm-ghost { height: 30%; }
+  .hm-explain { grid-column: 1 / -1; font-size: 13px; }
+  .hm-explain > b { margin: 0; font-size: 17px; }
+  .hm-explain p { margin: 6px 0; }
+  .hm-explain + .hm-peek { margin: 0; grid-row: 2; }
+  .hm-actions { margin-top: 10px; }
+  .hm-actions button { padding: 5px 10px; font-size: 13px; }
+  .hm-guidance { margin: 0; grid-column: 1; }
+  .hm-problem + .hm-guidance { grid-column: 1 / -1; }
+  .hm-label { margin: 0 6px 4px; font-size: 14px; }
+  .hm-side .hm-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; font-size: 13px; }
+  .hm-side .hm-legend > div { min-height: 0; margin: 0; border: 0; padding: 4px 6px; gap: 5px; }
+  .hm-legend small { display: none; }
+  .hm-text { padding-block: 18px; }
+}
+@media (max-width: 590px) {
+  .hm-top { font-size: 12px; gap: 8px; padding-inline: 11px; }
+  .hm-brand { font-size: 16px; }
+  .hm-brand img { width: 25px; height: 25px; margin: -2.5px; }
+  .hm-exit { padding: 5px 7px; }
+  .hm-exit .hm-icon { display: none; }
+  .hm-camera-on { gap: 4px; }
+  .hm-side:not([hidden]) { grid-template-columns: minmax(0, 1fr) 110px; }
+  .hm-side .hm-legend, .hm-label { font-size: 12px; }
+  .hm-side .hm-icon { width: 19px; height: 19px; }
+  .hm-text { font-size: 17px; }
+  .hm-peek:has(small) .hm-ghost { height: 21%; }
+  .hm-settings .hm-legend { margin-inline: 12px; }
+  .settings-panel { padding: 16px; }
+}
