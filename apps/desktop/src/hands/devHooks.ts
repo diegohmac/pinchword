@@ -3,7 +3,7 @@ import type { HandFrame } from '../camera/gestures.ts'
 import type { HandPoint, Point } from './pointer.ts'
 import type { HandsEvent } from './recognizer.ts'
 
-export type DevPointEvent = (Point & Partial<Pick<HandPoint, 'shape' | 'pinching' | 'pinch'>>) | { type: 'lost' }
+export type DevPointEvent = (Point & Partial<Pick<HandPoint, 'shape' | 'pinching' | 'pinch' | 'fist' | 'open'>>) | { type: 'lost' }
 
 type DevWindow = {
   __handsEvent?: (ev: HandsEvent) => void

@@ -1,4 +1,4 @@
-import { distance, fingerExtended, type Hand } from '../camera/gestures'
+import { distance, fingerExtended, isThumbsDown, type Hand } from '../camera/gestures'
 import { CAMERA_ASPECT } from '../camera/size'
 
 export type LevelShape = 'one' | 'two' | 'four' | null
@@ -18,6 +18,12 @@ export const GATHER_HOLD_REACH = 0.28
 /** Several fingertips can't all touch the thumb, so a pinch with more than the index starts a little earlier. */
 export const GATHER_DOWN_RATIO = 0.28
 const FOLDED_REACH = 0.5
+/** Every finger bent at least this far at its middle joint, in degrees, is a fist. A pinch keeps the index straighter. */
+const FIST_CURL = 120
+/** Every fingertip within this many hand sizes of the middle of the palm is a fist. A pinch holds the index tip out. */
+const TUCKED = 0.75
+/** Across the knuckles to palm length, as in the pointer, so a hand turned edge on keeps its size. */
+const PALM_PER_SPAN = 1.3
 /** Thumb and fingers this far apart, or more, read as an open hand for the pointer ring. */
 export const PINCH_OPEN_RATIO = 0.7
 
@@ -112,6 +118,41 @@ export function handFolded(hand: Hand): boolean {
   const [wrist, knuckle, tip] = [hand.landmarks[0], hand.landmarks[9], hand.landmarks[12]]
   if (!wrist || !knuckle || !tip) return false
   return indexReach(hand) < FOLDED_REACH && distance(knuckle, tip) < FOLDED_REACH * distance(wrist, knuckle)
+}
+
+/**
+ * Every fingertip curled in over the palm. Measured in depth too and against the larger of palm length and
+ * knuckle span, so it holds however the hand turns.
+ */
+export function fingersTucked({ landmarks }: Hand): boolean {
+  const points = [0, 5, 9, 13, 17, 8, 12, 16, 20].map(index => {
+    const point = landmarks[index]
+    return point && { x: point.x * CAMERA_ASPECT, y: point.y, z: point.z * CAMERA_ASPECT }
+  })
+  if (!points.every(point => point && [point.x, point.y, point.z].every(Number.isFinite))) return false
+  const [wrist, index, middle, ring, pinky, ...tips] = points as { x: number; y: number; z: number }[]
+  const palm = [wrist!, index!, middle!, ring!, pinky!]
+  const center = { x: mean(palm.map(p => p.x)), y: mean(palm.map(p => p.y)), z: mean(palm.map(p => p.z)) }
+  const size = Math.max(span(wrist!, middle!), span(index!, pinky!) * PALM_PER_SPAN)
+  return size > 0 && tips.every(tip => span(tip, center) < TUCKED * size)
+}
+
+const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length
+const span = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
+
+/**
+ * A closed hand: every finger curled in, and not a thumbs down, which leaves. Either reading will do, since
+ * each can fail at some angle: fingertips over the palm, or every finger bent far at its middle joint. How
+ * close the tips look to their knuckles on the image isn't used: a tilted pinch looks the same.
+ */
+export function handFist(hand: Hand): boolean {
+  if (isThumbsDown(hand)) return false
+  return fingersTucked(hand) || (fingerCurls(hand)?.every(curl => curl >= FIST_CURL) ?? false)
+}
+
+/** Any finger held out straight. */
+export function fingerOut(hand: Hand): boolean {
+  return (['index', 'middle', 'ring', 'pinky'] as const).some(finger => fingerExtended(hand, finger))
 }
 
 /** How close the thumb is to the fingers, from 0 (open) to 1 (touching), so the ring can show a click coming. */

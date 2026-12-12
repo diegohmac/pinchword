@@ -94,3 +94,33 @@ export function turned(hand: Hand, degrees: number): Hand {
     }),
   }
 }
+
+/** The hand turned away from the camera around its wrist: `yaw` around the upright axis, then `pitch` around the level one, in degrees. */
+export function tilted(hand: Hand, yaw: number, pitch: number): Hand {
+  const [a, b] = [yaw * Math.PI / 180, pitch * Math.PI / 180]
+  const wrist = hand.landmarks[0]!
+  return {
+    ...hand,
+    landmarks: hand.landmarks.map(point => {
+      let [x, y, z] = [(point.x - wrist.x) * CAMERA_ASPECT, point.y - wrist.y, (point.z - wrist.z) * CAMERA_ASPECT]
+      ;[x, z] = [x * Math.cos(a) + z * Math.sin(a), z * Math.cos(a) - x * Math.sin(a)]
+      ;[y, z] = [y * Math.cos(b) - z * Math.sin(b), y * Math.sin(b) + z * Math.cos(b)]
+      return { x: wrist.x + x / CAMERA_ASPECT, y: wrist.y + y, z: wrist.z + z / CAMERA_ASPECT }
+    }),
+  }
+}
+
+/** A fist as the camera sees one: the fingers come forward from the knuckles, then curl back under. */
+export function curledFist(options: Omit<MakeHandOptions, 'shape'> = {}): Hand {
+  const hand = makeHand({ ...options, shape: 'fist' })
+  const { cx = 0.5, cy = 0.62, scale = 0.12, handedness = 'Left' } = options
+  const mirror = handedness === 'Left' ? 1 : -1
+  const at = (x: number, y: number, z: number) => ({ x: cx + x * mirror * scale, y: cy + y * scale, z: z * scale })
+  for (const [mcp, x] of [[5, -0.33], [9, 0], [13, 0.24], [17, 0.48]] as const) {
+    hand.landmarks[mcp + 1] = at(x, -1.15, -0.4)
+    hand.landmarks[mcp + 2] = at(x, -0.95, -0.55)
+    hand.landmarks[mcp + 3] = at(x, -0.75, -0.4)
+  }
+  hand.landmarks[4] = at(-0.2, -1, -0.6)
+  return hand
+}

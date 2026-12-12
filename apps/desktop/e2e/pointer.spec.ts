@@ -103,7 +103,7 @@ test('finger counts change the glow throughout the script at the same text size'
   }
   const originalBounds = await bounds()
 
-  await expect(legend.locator('div > span')).toHaveText(['Words', 'Sentences', 'Paragraphs', 'Pinch to open', 'Point at the top or bottom edge to scroll'])
+  await expect(legend.locator('div > span')).toHaveText(['Words', 'Sentences', 'Paragraphs', 'Pinch to open', 'Make a fist at the top or bottom to scroll'])
   await expect(legend.locator('small')).toHaveText(['1 finger', '2 fingers', '4 fingers'])
   await expect(legend.locator('svg')).toHaveCount(5)
   await expect(lit).toHaveText('Paragraphs')
@@ -175,7 +175,7 @@ test('a pinch resets the level hold and freezes the glow even as finger counts f
   await expect(currentLevel(page)).toHaveText('Sentences')
 })
 
-test('pointing into the bottom edge scrolls the text after a moment, and nothing there opens', async ({ page }) => {
+test('a fist in the bottom edge scrolls the text after a moment at one speed, and an open hand there points as usual', async ({ page }) => {
   const edits: string[] = []
   page.on('request', request => {
     if (/^\/api\/(variants|tone|words)$/.test(new URL(request.url()).pathname)) edits.push(request.url())
@@ -192,19 +192,45 @@ test('pointing into the bottom edge scrolls the text after a moment, and nothing
   await pointAt(page, paragraph(page, 'Paragraph 1 has'))
   await expect(glow(page)).toHaveText(/^Paragraph 1 /)
   const box = (await text.boundingBox())!
-  const edge = { x: box.x + box.width / 2, y: box.y + box.height - 4, shape: 'four' } as const
+  const edge = { x: box.x + box.width / 2, y: box.y + box.height - 4 }
 
-  // Passing through doesn't scroll, but the glow lets go at once.
-  await sendPoint(page, edge)
+  // An open hand in the edge points at the text under it, and doesn't scroll.
+  const under = { ...edge, shape: 'four' } as const
+  await sendPoint(page, under)
+  await page.waitForTimeout(400)
+  await sendPoint(page, under)
+  await expect(down).not.toHaveAttribute('data-lit')
+  await expect(glow(page)).toHaveCount(1)
+  expect(await scrollTop()).toBe(0)
+
+  // A fist passing through doesn't scroll, but the glow lets go at once.
+  const fist = { ...edge, fist: true }
+  await sendPoint(page, fist)
   await expect(glow(page)).toHaveCount(0)
   await pointAt(page, paragraph(page, 'Paragraph 2 has'))
   await page.waitForTimeout(400)
   expect(await scrollTop()).toBe(0)
 
-  await sendPoint(page, edge)
+  await sendPoint(page, fist)
   await expect(down).toHaveAttribute('data-lit', '')
   await expect.poll(scrollTop).toBeGreaterThan(100)
   await expect(up).toBeVisible()
+  // A frame that seems to show a finger out doesn't stop it.
+  await sendPoint(page, under)
+  expect(await down.getAttribute('data-lit')).toBe('')
+  await sendPoint(page, fist)
+  // Nor does a hand that turns and no longer reads as a fist, as long as no finger opens.
+  await sendPoint(page, edge)
+  await page.waitForTimeout(300)
+  await expect(down).toHaveAttribute('data-lit', '')
+  await sendPoint(page, fist)
+  // The same speed deep in the edge: about a third of the window each second.
+  const from = await scrollTop()
+  await sendPoint(page, { ...fist, y: box.y + box.height - 1 })
+  await page.waitForTimeout(500)
+  const travelled = await scrollTop() - from
+  expect(travelled).toBeGreaterThan(0.3 * 900 * 0.5 * 0.6)
+  expect(travelled).toBeLessThan(0.3 * 900 * 0.5 * 1.6)
   await pinch(page)
 
   // Pointing back at the text stops it.
@@ -217,7 +243,7 @@ test('pointing into the bottom edge scrolls the text after a moment, and nothing
   expect(edits).toEqual([])
 })
 
-test('pointing above the text scrolls up at full speed, but the top bar buttons still come first', async ({ page }) => {
+test('a fist above the text scrolls up, but the top bar buttons still come first', async ({ page }) => {
   await openHands(page, LONG_SCRIPT)
   const text = page.locator('.hm-text')
   await text.evaluate(el => void (el.scrollTop = el.scrollHeight))
@@ -226,15 +252,15 @@ test('pointing above the text scrolls up at full speed, but the top bar buttons 
   expect(end).toBeGreaterThan(1000)
   const settings = page.getByRole('button', { name: 'Settings' })
   const button = (await settings.boundingBox())!
-  await sendPoint(page, { x: button.x + button.width / 2, y: button.y + button.height / 2, shape: 'four' })
+  await sendPoint(page, { x: button.x + button.width / 2, y: button.y + button.height / 2, fist: true })
   await expect(settings).toHaveAttribute('data-picked', '')
   await page.waitForTimeout(400)
   expect(await scrollTop()).toBe(end)
 
   const box = (await text.boundingBox())!
-  await sendPoint(page, { x: box.x + 40, y: box.y - 10, shape: 'four' })
+  await sendPoint(page, { x: box.x + 40, y: box.y - 10, fist: true })
   await expect(page.locator('.hm-edge-up')).toHaveAttribute('data-lit', '')
-  await expect.poll(scrollTop).toBeLessThan(end - 500)
+  await expect.poll(scrollTop).toBeLessThan(end - 200)
 })
 
 test('overlapping pinches leave the browse level unchanged and open nothing', async ({ page }) => {
@@ -472,6 +498,8 @@ test('letting go of a small dial with the thumb on the fingertips keeps nothing 
   await stubTones(page)
   await openHands(page, SCRIPT)
   await openToneOptions(page)
+  // The dial only turns once the options are in.
+  await expect(page.locator('.hm-strip .hm-option')).toHaveText(['Colder', 'Cold', 'Original', 'Warm', 'Warmer'])
   const pressed = page.locator('.hm-strip .hm-option[aria-pressed="true"]')
   await moveHand(page, 'flat', 0)
   await moveHand(page, 'pinchFour', 0)

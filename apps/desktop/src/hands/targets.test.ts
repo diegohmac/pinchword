@@ -62,7 +62,7 @@ describe('pointer targets', () => {
   it('freezes the current pick and restarts the switch dwell after an unclear shape', () => {
     const initial = pick(50, 10)
     const pending = pick(110, 10, initial, 20)
-    const hand = { x: 110, y: 10, t: 400, pinching: true, pinch: 1 } as const
+    const hand = { x: 110, y: 10, t: 400, pinching: true, pinch: 1, fist: false, open: false } as const
     const frozen = pickWhilePointing({ ...hand, shape: null }, targets, pending, height)
     expect(frozen).toEqual(initial)
     const resumed = pickWhilePointing({ ...hand, shape: 'one', pinching: false, pinch: 0 }, targets, frozen, height)

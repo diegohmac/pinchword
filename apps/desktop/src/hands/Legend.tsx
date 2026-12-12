@@ -38,7 +38,7 @@ const browse: Item[] = [
   { icon: 'sentence', text: 'Sentences', fingers: '2 fingers' },
   { icon: 'paragraph', text: 'Paragraphs', fingers: '4 fingers' },
   { icon: 'pinch', text: 'Pinch to open', section: true },
-  { icon: 'scroll', text: 'Point at the top or bottom edge to scroll' },
+  { icon: 'scroll', text: 'Make a fist at the top or bottom to scroll' },
 ]
 
 function legendItems(items: Item[], level?: Kind) {

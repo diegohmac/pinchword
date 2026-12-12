@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  fingersReach, handFolded, levelShape, pinchApart, pinchClosing, pinchProgress, pinchRatio, PINCH_APART, PINCH_DOWN_RATIO, PINCH_OPEN_RATIO, PINCH_TOGETHER,
+  fingerOut, fingersReach, fingersTucked, handFist, handFolded, levelShape, pinchApart, pinchClosing, pinchProgress, pinchRatio, PINCH_APART, PINCH_DOWN_RATIO, PINCH_OPEN_RATIO, PINCH_TOGETHER,
 } from './shapes'
-import { makeHand } from './testHands'
+import { curledFist, makeHand, tilted, turned } from './testHands'
 
 describe('pinchRatio', () => {
   it('measures open and closed hands in palm lengths', () => {
@@ -96,5 +96,42 @@ describe('pinchProgress', () => {
 
   it('reads an unmeasurable hand as open', () => {
     expect(pinchProgress(makeHand({ scale: 0 }))).toBe(0)
+  })
+})
+
+describe('handFist', () => {
+  it('reads a closed hand, and not a thumbs down, a pinch or raised fingers', () => {
+    expect(handFist(makeHand({ shape: 'fist' }))).toBe(true)
+    expect(handFist(makeHand({ shape: 'fist', rotation: Math.PI }))).toBe(true)
+    for (const shape of ['thumbsDown', 'one', 'two', 'flat', 'pinch', 'pinchTwo', 'pinchFour', 'grab'] as const) {
+      expect(handFist(makeHand({ shape })), shape).toBe(false)
+    }
+  })
+
+  it('reads a fist turned every way, and never a turned pinch or half closed hand', () => {
+    for (const roll of [-60, -30, 0, 30, 60]) for (const yaw of [-50, -25, 0, 25, 50]) for (const pitch of [-40, -20, 0, 20, 40]) {
+      const turn = (hand: ReturnType<typeof makeHand>) => tilted(turned(hand, roll), yaw, pitch)
+      const label = `roll ${roll}, yaw ${yaw}, pitch ${pitch}`
+      expect(handFist(turn(curledFist())), label).toBe(true)
+      expect(fingersTucked(turn(curledFist())), label).toBe(true)
+      expect(handFist(turn(makeHand({ shape: 'fist' }))), label).toBe(true)
+      for (const shape of ['pinch', 'pinchTwo', 'pinchFour', 'grab'] as const) {
+        expect(handFist(turn(makeHand({ shape }))), `${shape}, ${label}`).toBe(false)
+      }
+    }
+  })
+
+  it('reads a fist with the thumb resting on the index, which looks like a pinch', () => {
+    const fist = makeHand({ shape: 'fist', indexTip: [-0.33, -1.45], pinchRatio: 0.1 })
+    expect(pinchClosing(fist)).toBe(true)
+    expect(handFist(fist)).toBe(true)
+  })
+})
+
+describe('fingerOut', () => {
+  it('sees any finger held out, and none in a fist or a pinch', () => {
+    for (const shape of ['one', 'two', 'flat', 'none'] as const) expect(fingerOut(makeHand({ shape })), shape).toBe(true)
+    for (const shape of ['fist', 'thumbsDown', 'pinch'] as const) expect(fingerOut(makeHand({ shape })), shape).toBe(false)
+    expect(fingerOut(curledFist())).toBe(false)
   })
 })

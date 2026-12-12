@@ -128,7 +128,7 @@ test('the hand can use everything in the top bar and Settings', async ({ page })
   expect(requests).not.toContain('/api/variants')
 })
 
-test('pointing into the bottom of Settings scrolls it when it is taller than the window, and buttons out of view stay out of reach', async ({ page }) => {
+test('a fist at the bottom of Settings scrolls it when it is taller than the window, and buttons out of view stay out of reach', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 420 })
   await openHands(page, 'One two three.')
   await page.getByRole('button', { name: 'Settings' }).click()
@@ -139,7 +139,7 @@ test('pointing into the bottom of Settings scrolls it when it is taller than the
   await sendPoint(page, { x: box.x + box.width / 2, y: Math.min(box.y, 415) })
   await expect(done).not.toHaveAttribute('data-picked')
   const edge = (await panel.boundingBox())!
-  await sendPoint(page, { x: edge.x + edge.width / 2, y: edge.y + edge.height - 6 })
+  await sendPoint(page, { x: edge.x + edge.width / 2, y: edge.y + edge.height - 6, fist: true })
   await expect(panel).toHaveAttribute('data-edge', 'down')
   await expect(done).toBeInViewport({ ratio: 1 })
   // At the end it stops, and what's in the edge can be pressed again.

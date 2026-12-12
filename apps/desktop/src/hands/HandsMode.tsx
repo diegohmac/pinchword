@@ -68,16 +68,16 @@ export function HandsMode({ draft, provider, installed, onChange, onKeep, onOpen
   const settingsPanel = () => screenRef.current?.querySelector<HTMLElement>('.settings-panel') ?? null
   const edges = useEdgeScroll()
 
-  /** Whether the hand is in an edge of what it can scroll: Settings while open, otherwise the text while browsing. */
+  /** Whether a fist is in an edge of what it can scroll: Settings while open, otherwise the text while browsing. */
   const pointAtEdge = (event: HandPoint, panel: HTMLElement | null): boolean => {
     const scroller = panel ?? (focusRef.current ? null : textRef.current)
-    let hit = scroller && !event.pinching ? edgeAt(areaOf(scroller), event, edgeSize(window.innerHeight), !panel) : null
+    let hit = scroller ? edgeAt(areaOf(scroller), event, edgeSize(window.innerHeight), !panel) : null
     // Past the text's border, the top bar's buttons come first.
     if (hit && !panel) {
       const { top, bottom } = scroller!.getBoundingClientRect()
       if ((event.y < top || event.y > bottom) && buttons.point(event, screenRef.current ?? document)) hit = null
     }
-    return edges.point(scroller, hit)
+    return edges.point(scroller, hit, event)
   }
 
   const handle = (ev: HandsEvent) => {
@@ -146,7 +146,7 @@ export function HandsMode({ draft, provider, installed, onChange, onKeep, onOpen
       if (options.steppedSince(event.t)) buttons.lost()
       return
     }
-    // Nothing in an edge lights up, so pinching there opens and presses nothing.
+    // While a fist scrolls nothing lights up, so it opens and presses nothing.
     if (pointAtEdge(event, panel)) {
       buttons.lost()
       browse.clear()

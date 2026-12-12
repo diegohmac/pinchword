@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Hand } from '../camera/gestures.ts'
 import { HandPointer, handMotion, knuckles, POINTER_LOSS_MS, toScreen } from './pointer.ts'
-import { pinchProgress, type LevelShape } from './shapes.ts'
+import { fingerOut, handFist, pinchProgress, type LevelShape } from './shapes.ts'
 import { makeHand } from './testHands.ts'
 
 function setup() {
@@ -12,7 +12,7 @@ function setup() {
 const left = makeHand({ handedness: 'Left', cx: 0.3 })
 const right = makeHand({ handedness: 'Right', cx: 0.7 })
 const point = (t: number, hand: Hand, shape: LevelShape = 'one', pinching = false) => ({
-  type: 'point', t, ...toScreen(knuckles(hand)!), shape, pinching, pinch: pinchProgress(hand),
+  type: 'point', t, ...toScreen(knuckles(hand)!), shape, pinching, pinch: pinchProgress(hand), fist: handFist(hand), open: fingerOut(hand),
   hand,
 })
 

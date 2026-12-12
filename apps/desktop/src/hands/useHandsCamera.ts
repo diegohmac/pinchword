@@ -72,8 +72,8 @@ export function useHandsCamera({ enabled, onHand, onPoint }: CameraInputs) {
     hookDriven.current.point = true
     if ('type' in event) handlePoint.current(null, false)
     else {
-      const { shape = null, pinching = false, pinch = pinching ? 1 : 0 } = event
-      handlePoint.current({ ...event, shape, pinching, pinch, t: performance.now() }, pinching)
+      const { shape = null, pinching = false, pinch = pinching ? 1 : 0, fist = false, open = shape !== null } = event
+      handlePoint.current({ ...event, shape, pinching, pinch, fist, open, t: performance.now() }, pinching)
     }
   }, [])
   useDevTracking(handleHand, devFrames, devPoint)
