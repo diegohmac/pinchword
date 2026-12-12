@@ -1,16 +1,16 @@
 // `pnpm release`: builds the installers for the version in apps/desktop/package.json, signs them (the Mac app
 // with the Developer ID and notarized, every Windows program through SimplySign), signs the release record,
-// uploads everything to the downloads bucket, checks it over HTTPS and tags the commit. It never commits.
-// Signing settings come from .secrets/release.env. `pnpm release --dry-run` builds and signs, uploads nothing,
-// and lists what a real release would stop at.
-// A release that stops partway can run again: a version built from the same commit and domain is reused, and
-// files already uploaded for it are skipped.
+// uploads everything to a draft GitHub release, publishes it, which tags the commit, and checks what people
+// download. It never commits. Signing settings come from .secrets/release.env. `pnpm release --dry-run` builds
+// and signs, uploads nothing, and lists what a real release would stop at.
+// A release that stops partway can run again: a version built from the same commit and settings is reused, and
+// files already in its draft are skipped.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { INSTALLERS, MAX_INSTALLER, readRelease, RECORD, signRelease, type Platform } from '../electron/release.ts'
-import { builderArguments, MAC_SETTINGS, platformEnvironment, releaseFor, releaseSettings, uploads, versionProblem } from './releasePlan.ts'
+import { INSTALLERS, LATEST_RECORD, MAX_INSTALLER, readRelease, RECORD, releasePath, signRelease, type Platform } from '../electron/release.ts'
+import { assetsToUpload, builderArguments, MAC_SETTINGS, newestRelease, platformEnvironment, releaseFor, releaseNotes, releaseSettings, versionProblem, type Asset } from './releasePlan.ts'
 import { chainProblems, judgeWindowsFiles, listPortableExecutables, probeSigner, readRecord, verifyFiles, WINDOWS_SETTINGS } from './windowsSign.ts'
 
 const dryRun = process.argv.includes('--dry-run')
@@ -42,11 +42,12 @@ function run(command: string, args: string[], withEnv = env) {
 const output = (command: string, args: string[]) => spawnSync(command, args, { encoding: 'utf8', env })
 
 // ---- what is being released --------------------------------------------------------------------
-const { domain, bucket } = JSON.parse(readFileSync(join(root, 'distribution.json'), 'utf8')) as { domain: string | null; bucket: string }
+const { domain, repo } = JSON.parse(readFileSync(join(root, 'distribution.json'), 'utf8')) as { domain: string | null; repo: string | null }
 const { version } = JSON.parse(readFileSync(join(desktop, 'package.json'), 'utf8')) as { version: string }
 console.log(`Releasing Pinchword ${version}${dryRun ? ' (dry run)' : ''}.`)
-if (!domain) problem('distribution.json has no domain yet, so the app wouldn’t know where to look for updates.')
-const downloads = `https://downloads.${domain}`
+if (!repo) problem('distribution.json has no repo yet, so the app wouldn’t know where to look for updates.')
+const releases = `https://github.com/${repo}/releases`
+const tag = `v${version}`
 
 // ---- the commit -------------------------------------------------------------------------------
 git('fetch', 'origin', '--tags', '--quiet')
@@ -55,15 +56,17 @@ if (git('rev-parse', '--abbrev-ref', 'HEAD') !== 'master') problem('Releases are
 if (git('status', '--porcelain')) problem('There are uncommitted changes. Commit or stash them first.')
 if (git('rev-parse', 'origin/master') !== head) problem('This commit isn’t what origin/master points at. Push it first.')
 const tags = git('tag', '--list', 'v*').split('\n').filter(Boolean)
-const tagged = tags.includes(`v${version}`) ? git('rev-parse', `v${version}^{commit}`) : null
+const tagged = tags.includes(tag) ? git('rev-parse', `${tag}^{commit}`) : null
 const badVersion = versionProblem(version, tags, tagged, head)
 if (badVersion) problem(badVersion)
 
 // ---- what signing and uploading need ------------------------------------------------------------
 const privateKey = existsSync(privatePath) ? readFileSync(privatePath, 'utf8') : null
 if (!privateKey) problem(`${privatePath} is missing. Restore it from your copy. A new key would stop installed apps from taking updates.`)
-if (!succeeds('pnpm', ['exec', 'wrangler', 'whoami'])) problem('Wrangler isn’t logged in to Cloudflare. Run pnpm exec wrangler login.')
-else if (!succeeds('pnpm', ['exec', 'wrangler', 'r2', 'bucket', 'info', bucket])) problem(`Cloudflare has no R2 bucket called ${bucket}.`)
+if (!succeeds('gh', ['auth', 'status'])) problem('The GitHub CLI isn’t logged in. Install it with Homebrew and run gh auth login.')
+else if (repo && output('gh', ['repo', 'view', repo, '--json', 'visibility', '--jq', '.visibility']).stdout.trim() !== 'PUBLIC') {
+  problem(`${repo} isn’t a public repo on GitHub, so nobody could download the release.`)
+}
 
 // ---- what signing needs -------------------------------------------------------------------------
 // A release is always signed. A dry run without some setting builds that platform unsigned and says so.
@@ -86,7 +89,8 @@ else {
 // ---- build and sign -----------------------------------------------------------------------------
 const folder = join(root, 'release', version)
 const stamp = join(folder, 'built-from')
-const built = `${head} ${domain}`
+// The app is built with the repo and the website's address in it.
+const built = `${head} ${repo} ${domain}`
 if (existsSync(stamp) && readFileSync(stamp, 'utf8') === built && existsSync(join(folder, RECORD))) {
   console.log(`\nUsing the installers already built in ${folder}.`)
 } else {
@@ -110,7 +114,7 @@ if (existsSync(stamp) && readFileSync(stamp, 'utf8') === built && existsSync(joi
     const name = INSTALLERS[platform]
     copyFileSync(join(root, 'release', name), join(folder, name))
     files[platform] = readFileSync(join(folder, name))
-    if (files[platform].byteLength > MAX_INSTALLER) problem(`${name} is larger than Wrangler can upload.`)
+    if (files[platform].byteLength > MAX_INSTALLER) problem(`${name} is larger than the app will download.`)
   }
   if (privateKey) {
     const record = signRelease(releaseFor(version, new Date().toISOString().slice(0, 10), files), privateKey)
@@ -118,7 +122,7 @@ if (existsSync(stamp) && readFileSync(stamp, 'utf8') === built && existsSync(joi
     readRelease(record, publicKey)
     writeFileSync(join(folder, RECORD), record)
     // Only a real release, which got here past every check, leaves a build a rerun can reuse.
-    if (domain && !dryRun) writeFileSync(stamp, built)
+    if (repo && !dryRun) writeFileSync(stamp, built)
   }
 }
 
@@ -163,35 +167,56 @@ for (const [platform, file] of Object.entries(readRelease(record, publicKey).fil
     problem(`${folder} changed since it was built. Delete it and run the release again.`)
   }
 }
-// The query skips any copy Cloudflare has cached, so this sees what's in the bucket now.
-const fresh = (key: string, method = 'GET') => fetch(`${downloads}/${key}?check=${randomUUID()}`, { method })
-const before = await fresh(`releases/${version}/${RECORD}`)
-const published = before.ok ? await before.text() : null
-if (published !== null && published !== record) problem(`Version ${version} was already uploaded from another build. Raise the version.`)
-
-for (const upload of uploads(version, folder)) {
-  // The version's installers went up before its record, so with the record there they are too.
-  if (published !== null && upload.key.startsWith('releases/')) continue
-  run('pnpm', ['exec', 'wrangler', 'r2', 'object', 'put', `${bucket}/${upload.key}`, '--file', upload.file,
-    '--content-type', upload.type, '--cache-control', upload.cache, '--remote'])
+// A draft is invisible to the app and the website, so the release only appears once every file is in it.
+const gh = (...args: string[]) => run('gh', [...args, '--repo', repo!])
+const view = () => {
+  const answer = output('gh', ['release', 'view', tag, '--repo', repo!, '--json', 'isDraft,assets'])
+  return answer.status === 0 ? JSON.parse(answer.stdout) as { isDraft: boolean; assets: Asset[] } : null
 }
+const files = [...Object.values(INSTALLERS), RECORD].map((name) => ({ name, file: join(folder, name), size: statSync(join(folder, name)).size }))
+let existing = view()
+if (existing?.assets.some((asset) => asset.name === RECORD)) {
+  const theirs = output('gh', ['release', 'download', tag, '--repo', repo!, '--pattern', RECORD, '--output', '-'])
+  if (theirs.status !== 0 || theirs.stdout !== record) problem(`${tag} was already uploaded from another build. Raise the version.`)
+}
+if (!existing) {
+  const previous = newestRelease(tags.filter((t) => t !== tag))
+  gh('release', 'create', tag, '--draft', '--target', head, '--title', `Pinchword ${version}`, '--notes', releaseNotes(repo!, version, previous))
+  existing = view()
+  if (!existing) problem(`GitHub has no draft for ${tag}.`)
+}
+const { upload, wrong } = assetsToUpload(files, existing!.assets)
+// A published release's files never change. A draft's half uploaded ones are replaced.
+if (wrong.length && !existing!.isDraft) problem(`${tag} is out with different files: ${wrong.join(', ')}.`)
+// The record goes last, so a draft with a record has its installers too.
+for (const name of upload) gh('release', 'upload', tag, join(folder, name), '--clobber')
+const uploaded = view()
+const { upload: missing } = assetsToUpload(files, uploaded?.assets ?? [])
+if (missing.length) problem(`The ${tag} draft is missing ${missing.join(', ')}.`)
+if (uploaded!.isDraft) gh('release', 'edit', tag, '--draft=false', '--latest')
+git('fetch', 'origin', '--tags', '--quiet')
 
 // ---- check what people get ----------------------------------------------------------------------
-for (const upload of uploads(version, folder)) {
-  // Cloudflare compresses the records, and then answers without a size, so those are read whole.
-  if (upload.key.endsWith('.json')) {
-    const answer = await fresh(upload.key)
-    if (!answer.ok || (await answer.text()) !== readFileSync(upload.file, 'utf8')) problem(`${downloads}/${upload.key} isn’t the uploaded file (${answer.status}).`)
-    continue
+/**
+ * Asks until `good` is happy with the answer, for about a minute. GitHub answers with a redirect to where the file
+ * is, and a new release can take a moment to become the latest.
+ */
+async function settled(url: string, good: (answer: Response) => Promise<boolean>): Promise<boolean> {
+  for (let attempt = 1; attempt <= 6; attempt++) {
+    if (attempt > 1) await new Promise((resolve) => setTimeout(resolve, 10_000))
+    const answer = await fetch(url)
+    const ok = answer.ok && (await good(answer))
+    await answer.body?.cancel().catch(() => {})
+    if (ok) return true
   }
-  const answer = await fresh(upload.key, 'HEAD')
-  const { size } = statSync(upload.file)
-  if (!answer.ok || Number(answer.headers.get('content-length')) !== size) problem(`${downloads}/${upload.key} isn’t the uploaded file (${answer.status}).`)
+  return false
 }
-if ((await (await fresh(RECORD)).text()) !== record) problem(`${downloads}/${RECORD} isn’t this release’s record.`)
-
-// ---- tag ----------------------------------------------------------------------------------------
-if (!tagged) git('tag', '--annotate', `v${version}`, '--message', `Pinchword ${version}`)
-// Pushed every time, since a run that stopped after tagging may not have pushed it. A pushed tag is left as it is.
-git('push', 'origin', `v${version}`)
-console.log(`\nPinchword ${version} is out. Installed apps find it within 4 hours.`)
+for (const platform of Object.keys(INSTALLERS) as Platform[]) {
+  const url = `${releases}/${releasePath(version, platform)}`
+  const { size } = statSync(join(folder, INSTALLERS[platform]))
+  if (!(await settled(url, async (answer) => Number(answer.headers.get('content-length')) === size))) problem(`${url} isn’t the uploaded file.`)
+}
+if (!(await settled(`${releases}/${LATEST_RECORD}`, async (answer) => (await answer.text()) === record))) {
+  problem(`${releases}/${LATEST_RECORD} isn’t this release’s record.`)
+}
+console.log(`\nPinchword ${version} is out at ${releases}/tag/${tag}. Installed apps find it within 4 hours.`)

@@ -42,28 +42,25 @@ export function releaseFor(version: string, date: string, files: Record<Platform
   return { version, date, files: { mac: describe('mac'), macUpdate: describe('macUpdate'), windows: describe('windows') } }
 }
 
-export type Upload = { key: string; file: string; type: string; cache: string }
-
-const TYPES: Record<Platform, string> = { mac: 'application/x-apple-diskimage', macUpdate: 'application/zip', windows: 'application/vnd.microsoft.portable-executable' }
-const KEEP = 'public, max-age=31536000, immutable'
-const LATEST = 'public, max-age=300'
-const RECHECK = 'no-cache'
+/** A file of a GitHub release, as `gh release view --json assets` lists it. */
+export type Asset = { name: string; size: number }
 
 /**
- * What goes in the bucket, in order. A version's files never change once they're up. The copies at the root
- * are what the website's buttons download, and the root record is what the app reads, so it goes last: an app
- * never reads a record whose installers aren't there yet.
+ * Which of `files` a GitHub release still needs, installers first and the record last, and which of those it
+ * holds with another size.
  */
-export function uploads(version: string, folder: string): Upload[] {
-  const platforms = Object.keys(INSTALLERS) as Platform[]
-  const downloads: Platform[] = ['mac', 'windows']
-  const at = (name: string) => `${folder}/${name}`
-  return [
-    ...platforms.map((p) => ({ key: releasePath(version, p), file: at(INSTALLERS[p]), type: TYPES[p], cache: KEEP })),
-    { key: `releases/${version}/${RECORD}`, file: at(RECORD), type: 'application/json', cache: KEEP },
-    ...downloads.map((p) => ({ key: INSTALLERS[p], file: at(INSTALLERS[p]), type: TYPES[p], cache: LATEST })),
-    { key: RECORD, file: at(RECORD), type: 'application/json', cache: RECHECK },
-  ]
+export function assetsToUpload(files: Asset[], assets: Asset[]): { upload: string[]; wrong: string[] } {
+  const there = new Map(assets.map((asset) => [asset.name, asset.size]))
+  const needed = files.filter((file) => there.get(file.name) !== file.size).map((file) => file.name)
+  const upload = [...needed.filter((name) => name !== RECORD), ...needed.filter((name) => name === RECORD)]
+  return { upload, wrong: upload.filter((name) => there.has(name)) }
+}
+
+/** What a GitHub release says, with a link to what changed since the `previous` version. */
+export function releaseNotes(repo: string, version: string, previous: string | null): string {
+  const lines = [`Download ${INSTALLERS.mac} for Mac or ${INSTALLERS.windows} for Windows. Installed apps update themselves. The other files are for those updates.`]
+  if (previous) lines.push(`Changes since ${previous}: https://github.com/${repo}/compare/v${previous}...v${version}`)
+  return lines.join('\n\n')
 }
 
 /**

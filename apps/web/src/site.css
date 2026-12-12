@@ -149,6 +149,8 @@ mark { padding: 0 .1em; border-radius: .1em; }
 #questions p { margin-top: .42em; max-width: 65ch; }
 #questions p + h3 { margin-top: 1.3em; }
 footer p { font-size: .95em; font-weight: 400; }
+footer p a { border-radius: 0; text-decoration: underline; text-underline-offset: .2em; }
+footer p a:hover { text-decoration-thickness: 2px; }
 
 @media (max-width: 62rem) {
   #download a { padding-inline: .95em; }

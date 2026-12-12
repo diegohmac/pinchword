@@ -2,9 +2,11 @@
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 
-// The website's domain, or null. With one, an installed app checks downloads.<domain> for new versions.
-const { domain } = JSON.parse(readFileSync(new URL('../../../distribution.json', import.meta.url), 'utf8')) as { domain: string | null }
-const updates = domain ? { downloads: `https://downloads.${domain}`, website: `https://${domain}/#download` } : null
+// With a GitHub repo, an installed app checks its releases for new versions. A Mac that can't update itself is sent
+// to the website's downloads, or to the newest release's page without a domain.
+const { domain, repo } = JSON.parse(readFileSync(new URL('../../../distribution.json', import.meta.url), 'utf8')) as { domain: string | null; repo: string | null }
+const releases = repo ? `https://github.com/${repo}/releases` : null
+const updates = releases ? { downloads: releases, website: domain ? `https://${domain}/#download` : `${releases}/latest` } : null
 
 export default defineConfig({
   publicDir: false,

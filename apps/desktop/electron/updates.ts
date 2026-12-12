@@ -10,7 +10,7 @@ import { once } from 'node:events'
 import { createWriteStream, readFileSync } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { compareVersions, INSTALLERS, MAX_RECORD, readRelease, RECORD } from './release.ts'
+import { compareVersions, INSTALLERS, LATEST_RECORD, MAX_RECORD, readRelease } from './release.ts'
 
 export const CHECK_EVERY_MS = 4 * 60 * 60 * 1000
 const RECORD_TIMEOUT_MS = 30_000
@@ -23,7 +23,7 @@ export type UpdateDeps = {
   platform: NodeJS.Platform
   /** The running version. */
   version: string
-  /** Where the record and installers are, without a trailing slash. */
+  /** The repo's releases address, `https://github.com/<repo>/releases`, without a trailing slash. */
   downloads: string
   /** The website's download section, for a Mac. */
   website: string
@@ -103,7 +103,7 @@ export function createUpdates(deps: UpdateDeps) {
     if (checking || offer) return
     checking = true
     try {
-      const response = await deps.fetch(`${deps.downloads}/${RECORD}`, { signal: AbortSignal.timeout(RECORD_TIMEOUT_MS) })
+      const response = await deps.fetch(`${deps.downloads}/${LATEST_RECORD}`, { signal: AbortSignal.timeout(RECORD_TIMEOUT_MS) })
       if (!response.ok) throw new Error(`The release record answered ${response.status}.`)
       const release = readRelease(new TextDecoder().decode(await readLimited(response, MAX_RECORD)), deps.publicKey)
       if (compareVersions(release.version, deps.version) <= 0) return

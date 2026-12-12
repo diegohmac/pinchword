@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { releaseFor, uploads, versionProblem } from '../scripts/releasePlan.ts'
+import { assetsToUpload, releaseFor, releaseNotes, versionProblem } from '../scripts/releasePlan.ts'
 import { serveUpdate, stageWithSquirrel } from './macUpdate.ts'
 import { compareVersions, readRelease, signRelease, type Release } from './release.ts'
 import { createUpdates, type UpdateDeps } from './updates.ts'
@@ -37,7 +37,7 @@ describe('the release record', () => {
       return () => readRelease(signRelease(r, keys.privateKey), publicKey)
     }
     expect(odd((r) => (r.files.windows!.path = '../../evil.exe'))).toThrow(/windows/)
-    expect(odd((r) => (r.files.mac!.path = 'releases/0.1.0/Pinchword-Mac.dmg'))).toThrow(/mac/)
+    expect(odd((r) => (r.files.mac!.path = 'download/v0.1.0/Pinchword-Mac.dmg'))).toThrow(/mac/)
     expect(odd((r) => (r.files.windows!.size = 0))).toThrow(/windows/)
     expect(odd((r) => (r.files.windows!.sha512 = 'short'))).toThrow(/windows/)
     expect(odd((r) => (r.version = '1.0'))).toThrow(/version/)
@@ -62,13 +62,18 @@ describe('the release script', () => {
     expect(versionProblem('0.2', [], null, 'abc')).toMatch(/x.y.z/)
   })
 
-  it('uploads the version’s files first and the record the app reads last', () => {
-    const keys = uploads('0.2.0', '/staged').map((u) => u.key)
-    expect(keys).toEqual([
-      'releases/0.2.0/Pinchword-Mac.dmg', 'releases/0.2.0/Pinchword-Mac.zip', 'releases/0.2.0/Pinchword-Windows.exe', 'releases/0.2.0/release.json',
-      'Pinchword-Mac.dmg', 'Pinchword-Windows.exe', 'release.json',
-    ])
-    expect(uploads('0.2.0', '/staged').at(-1)!.cache).toBe('no-cache')
+  it('uploads what a GitHub release is missing, installers before the record', () => {
+    const files = [{ name: 'Pinchword-Mac.dmg', size: 3 }, { name: 'Pinchword-Windows.exe', size: 4 }, { name: 'release.json', size: 1 }]
+    expect(assetsToUpload([files[2]!, ...files.slice(0, 2)], [])).toEqual({ upload: ['Pinchword-Mac.dmg', 'Pinchword-Windows.exe', 'release.json'], wrong: [] })
+    expect(assetsToUpload(files, [{ name: 'Pinchword-Mac.dmg', size: 3 }, { name: 'Pinchword-Windows.exe', size: 2 }]))
+      .toEqual({ upload: ['Pinchword-Windows.exe', 'release.json'], wrong: ['Pinchword-Windows.exe'] })
+    expect(assetsToUpload(files, files)).toEqual({ upload: [], wrong: [] })
+  })
+
+  it('links the notes to what changed since the last version, when there was one', () => {
+    expect(releaseNotes('o/r', '0.2.0', '0.1.1')).toMatch(/^Download Pinchword-Mac\.dmg for Mac or Pinchword-Windows\.exe for Windows\./)
+    expect(releaseNotes('o/r', '0.2.0', '0.1.1')).toMatch(/Changes since 0\.1\.1: https:\/\/github\.com\/o\/r\/compare\/v0\.1\.1\.\.\.v0\.2\.0$/)
+    expect(releaseNotes('o/r', '0.1.0', null)).not.toMatch(/Changes/)
   })
 })
 
@@ -97,8 +102,8 @@ function updater(platform: NodeJS.Platform, files: Record<string, Uint8Array | s
 }
 
 const published = (version: string, key = keys.privateKey) => ({
-  'release.json': signRelease(release(version), key),
-  [`releases/${version}/Pinchword-Windows.exe`]: WINDOWS,
+  'latest/download/release.json': signRelease(release(version), key),
+  [`download/v${version}/Pinchword-Windows.exe`]: WINDOWS,
 })
 
 describe('updating', () => {
@@ -126,7 +131,7 @@ describe('updating', () => {
     expect(updates.current()).toEqual({ action: 'download', version: '0.2.0' })
     expect(updates.apply()).toBe(false)
     updates.installOnQuit()
-    expect([asked, opened, runs]).toEqual([['release.json'], ['https://pinchword.test/#download'], []])
+    expect([asked, opened, runs]).toEqual([['latest/download/release.json'], ['https://pinchword.test/#download'], []])
   })
 
   it('offers nothing for the same or an older version, or a record signed by anyone else', async () => {
@@ -134,13 +139,13 @@ describe('updating', () => {
       const { updates, asked } = updater('win32', files)
       await updates.check()
       expect(updates.current()).toBeNull()
-      expect(asked).toEqual(['release.json'])
+      expect(asked).toEqual(['latest/download/release.json'])
     }
   })
 
   it('throws away an installer that isn’t the one the record describes, and runs nothing', async () => {
-    const swapped = { ...published('0.2.0'), 'releases/0.2.0/Pinchword-Windows.exe': new TextEncoder().encode('windows installer, but not ours') }
-    const longer = { ...published('0.2.0'), 'releases/0.2.0/Pinchword-Windows.exe': new Uint8Array(WINDOWS.byteLength + 1) }
+    const swapped = { ...published('0.2.0'), 'download/v0.2.0/Pinchword-Windows.exe': new TextEncoder().encode('windows installer, but not ours') }
+    const longer = { ...published('0.2.0'), 'download/v0.2.0/Pinchword-Windows.exe': new Uint8Array(WINDOWS.byteLength + 1) }
     for (const files of [swapped, longer]) {
       const { updates, runs, warnings, folder } = updater('win32', files)
       await updates.check()
@@ -160,7 +165,7 @@ describe('updating', () => {
   })
 
   it('stays quiet when the site can’t be reached or answers with something that isn’t a record', async () => {
-    const answers: Record<string, string>[] = [{}, { 'release.json': 'x'.repeat(70_000) }, { 'release.json': '<html>' }]
+    const answers: Record<string, string>[] = [{}, { 'latest/download/release.json': 'x'.repeat(70_000) }, { 'latest/download/release.json': '<html>' }]
     for (const files of answers) {
       const { updates, warnings } = updater('win32', files)
       await updates.check()
@@ -173,7 +178,7 @@ describe('updating', () => {
     const { updates, asked } = updater('darwin', published('0.2.0'))
     await Promise.all([updates.check(), updates.check()])
     await updates.check()
-    expect(asked).toEqual(['release.json'])
+    expect(asked).toEqual(['latest/download/release.json'])
     expect(createHash('sha512').update(WINDOWS).digest('base64')).toBe(release('0.2.0').files.windows!.sha512)
   })
 })
@@ -181,7 +186,7 @@ describe('updating', () => {
 describe('a download that can’t be written', () => {
   it('gives up and checks again later instead of waiting forever', async () => {
     const big = new Uint8Array(4 * 1024 * 1024)
-    const files = { 'release.json': signRelease(releaseFor('0.2.0', '2026-12-12', { mac: MAC, macUpdate: ZIP, windows: big }), keys.privateKey), 'releases/0.2.0/Pinchword-Windows.exe': big }
+    const files = { 'latest/download/release.json': signRelease(releaseFor('0.2.0', '2026-12-12', { mac: MAC, macUpdate: ZIP, windows: big }), keys.privateKey), 'download/v0.2.0/Pinchword-Windows.exe': big }
     // A folder where the installer should be makes every write fail, as a full disk would.
     const { fetch } = site(files)
     const folder = mkdtempSync(join(dir, 'full-'))
@@ -200,7 +205,7 @@ describe('a download that can’t be written', () => {
 })
 
 describe('a signed Mac', () => {
-  const withZip = (version: string) => ({ ...published(version), [`releases/${version}/Pinchword-Mac.zip`]: ZIP })
+  const withZip = (version: string) => ({ ...published(version), [`download/v${version}/Pinchword-Mac.zip`]: ZIP })
   const signedMac = (files: Record<string, Uint8Array | string>, stageMac: (zip: string) => Promise<void>) => {
     const { fetch } = site(files)
     const warnings: string[] = []
@@ -226,7 +231,7 @@ describe('a signed Mac', () => {
     expect(refused.warnings[0]).toMatch(/same developer/)
 
     const staged: string[] = []
-    const broken = signedMac({ ...withZip('0.2.0'), 'releases/0.2.0/Pinchword-Mac.zip': 'another zip' }, async (zip) => void staged.push(zip))
+    const broken = signedMac({ ...withZip('0.2.0'), 'download/v0.2.0/Pinchword-Mac.zip': 'another zip' }, async (zip) => void staged.push(zip))
     await broken.updates.check()
     expect([broken.updates.current(), staged]).toEqual([null, []])
   })

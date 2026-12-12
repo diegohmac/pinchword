@@ -5,8 +5,8 @@ import Pinch from '../Pinch.astro'
 import icon from '../../../desktop/electron/icon.svg?url'
 import distribution from '../../../../distribution.json'
 
-// With no domain configured, use the local installers in public/download/.
-const installers = distribution.domain ? `https://downloads.${distribution.domain}/` : './download/'
+// The newest GitHub release's installers. With no repo configured, the local ones in public/download/.
+const installers = distribution.repo ? `https://github.com/${distribution.repo}/releases/latest/download/` : './download/'
 ---
 
 <html lang="en">
@@ -69,7 +69,7 @@ const installers = distribution.domain ? `https://downloads.${distribution.domai
     <footer>
       <div class="wrap">
         <b class="brand"><img src={icon} alt="" />Pinchword</b>
-        <p>Not made or endorsed by Anthropic or OpenAI.</p>
+        <p>Built by <a href="https://machadolabs.com">Machado Labs</a>. {distribution.repo ? <>Free and <a href={`https://github.com/${distribution.repo}`}>open source on GitHub</a>.</> : 'Free and open source.'} Not made or endorsed by Anthropic or OpenAI.</p>
         <a class="jump" href="#download">Download <span aria-hidden="true">↑</span></a>
       </div>
     </footer>

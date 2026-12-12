@@ -40,8 +40,8 @@ test('navigation reaches the demo, questions and both installers', async ({ page
     await expect(page.locator('#download')).toBeInViewport()
   }
   const config = readFileSync(new URL('../../desktop/electron-builder.yml', import.meta.url), 'utf8')
-  const { domain } = JSON.parse(readFileSync(new URL('../../../distribution.json', import.meta.url), 'utf8')) as { domain: string | null }
-  const installers = domain ? `https://downloads.${domain}/` : './download/'
+  const { repo } = JSON.parse(readFileSync(new URL('../../../distribution.json', import.meta.url), 'utf8')) as { repo: string | null }
+  const installers = repo ? `https://github.com/${repo}/releases/latest/download/` : './download/'
   for (const [system, ending] of [['Mac', 'dmg'], ['Windows', 'exe']]) {
     await expect(page.getByRole('link', { name: `Download for ${system}` })).toHaveAttribute('href', `${installers}Pinchword-${system}.${ending}`)
     expect(config).toContain(`artifactName: Pinchword-${system}.\${ext}`)

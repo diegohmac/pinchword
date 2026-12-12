@@ -133,12 +133,12 @@ test('a Mac finds a newer signed version and offers the website, and ignores one
   test.skip(process.platform !== 'darwin', 'Only a Mac sends people to the website.')
   const ours = generateKeyPairSync('ed25519')
   const theirs = generateKeyPairSync('ed25519')
-  const file = { path: 'releases/9.0.0/Pinchword-Mac.dmg', size: 1, sha512: Buffer.alloc(64).toString('base64') }
+  const file = { path: 'download/v9.0.0/Pinchword-Mac.dmg', size: 1, sha512: Buffer.alloc(64).toString('base64') }
   let record = ''
   let asked = 0
   const downloads = createServer((req, res) => {
     asked++
-    if (req.url === '/release.json') res.writeHead(200, { 'Content-Type': 'application/json' }).end(record)
+    if (req.url === '/latest/download/release.json') res.writeHead(200, { 'Content-Type': 'application/json' }).end(record)
     else res.writeHead(404).end()
   })
   await new Promise<void>((resolve) => downloads.listen(0, '127.0.0.1', resolve))

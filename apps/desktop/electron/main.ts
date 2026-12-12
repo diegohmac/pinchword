@@ -11,7 +11,7 @@ import publicKey from './release-public.pem?raw'
 import { findCliFolders } from './shellPath.ts'
 import { CHECK_EVERY_MS, createUpdates, type Updates } from './updates.ts'
 
-/** Where updates come from, set from distribution.json when the app is built. Null until there's a domain. */
+/** Where updates come from, set from distribution.json when the app is built. Null without a repo. */
 declare const __UPDATES__: { downloads: string; website: string } | null
 /** Whether pnpm release signed this build with the Developer ID, which lets a Mac update itself. */
 declare const __MAC_SIGNED__: boolean
@@ -61,7 +61,7 @@ function guard() {
 }
 
 /**
- * The updater, in an installed app built for a domain. Running from the code, the end to end tests can point
+ * The updater, in an installed app built for a repo. Running from the code, the end to end tests can point
  * it at their own server and key instead. Its requests go through a session of their own, since the window's
  * refuses everything that isn't the page.
  */

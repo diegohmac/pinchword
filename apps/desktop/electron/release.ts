@@ -1,14 +1,16 @@
 // The release record: which version is out and the installers that make it. The release script writes it and
 // signs it, the app reads it and checks the signature against the public key built into it, so whoever can
-// change files in the downloads bucket still can't get the app to run an installer we didn't release.
+// change the files of a GitHub release still can't get the app to run an installer we didn't release.
 import { createPublicKey, sign, verify, type KeyObject } from 'node:crypto'
 
 /** `mac` and `windows` are what people download. `macUpdate` is the zip an installed Mac app updates itself from. */
 export type Platform = 'mac' | 'macUpdate' | 'windows'
 export const INSTALLERS: Record<Platform, string> = { mac: 'Pinchword-Mac.dmg', macUpdate: 'Pinchword-Mac.zip', windows: 'Pinchword-Windows.exe' }
-/** The record's name, at the root of the downloads address and beside each version's installers. */
+/** The record's name. Each GitHub release carries one beside its installers. */
 export const RECORD = 'release.json'
-/** Wrangler can't upload a bigger file, and the app won't download one. */
+/** The newest release's record, relative to the repo's releases address. Drafts and prereleases are never the newest. */
+export const LATEST_RECORD = `latest/download/${RECORD}`
+/** The app won't download a bigger file. */
 export const MAX_INSTALLER = 300 * 1024 * 1024
 /** A record is a few hundred bytes. Anything far bigger isn't one. */
 export const MAX_RECORD = 64 * 1024
@@ -28,8 +30,8 @@ export function compareVersions(a: string, b: string): number {
   return 0
 }
 
-/** Where a version's installer lives, relative to the downloads address. */
-export const releasePath = (version: string, platform: Platform) => `releases/${version}/${INSTALLERS[platform]}`
+/** Where a version's installer lives, relative to the repo's releases address (`github.com/<repo>/releases`). */
+export const releasePath = (version: string, platform: Platform) => `download/v${version}/${INSTALLERS[platform]}`
 
 /** The record as published: the release as exact JSON text, and the Ed25519 signature of that text. */
 export function signRelease(release: Release, privateKey: KeyObject | string): string {
