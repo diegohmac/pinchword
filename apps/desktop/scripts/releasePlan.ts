@@ -10,6 +10,28 @@ export function versionProblem(version: string, tags: string[], tagged: string |
   return newer ? `${version} isn’t newer than the released ${newer}. Raise the version in apps/desktop/package.json.` : null
 }
 
+export type Bump = 'patch' | 'minor' | 'major'
+
+/** The newest released version among the `v*` tags, or null before the first release. */
+export function newestRelease(tags: string[]): string | null {
+  const versions = tags.filter((t) => /^v\d+\.\d+\.\d+$/.test(t)).map((t) => t.slice(1))
+  return versions.reduce<string | null>((newest, v) => (newest === null || compareVersions(v, newest) > 0 ? v : newest), null)
+}
+
+/**
+ * The version to release next: one patch past the newest release, or at least `bump` past it. A version
+ * already raised past the release is kept when no bump is asked for, and whenever it's ahead of the target.
+ */
+export function nextVersion(current: string, released: string | null, bump?: Bump): string {
+  if (released === null || (!bump && compareVersions(current, released) > 0)) return current
+  const [major, minor, patch] = released.split('.').map(Number) as [number, number, number]
+  const target = bump === 'major' ? `${major + 1}.0.0` : bump === 'minor' ? `${major}.${minor + 1}.0` : `${major}.${minor}.${patch + 1}`
+  return compareVersions(current, target) >= 0 ? current : target
+}
+
+/** package.json's text with its version set and everything else as written. */
+export const withVersion = (text: string, version: string) => text.replace(/"version":\s*"[^"]*"/, `"version": "${version}"`)
+
 /** The record for these installers. `files` holds each one's bytes. */
 export function releaseFor(version: string, date: string, files: Record<Platform, Uint8Array>): Release {
   const describe = (platform: Platform) => ({

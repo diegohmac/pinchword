@@ -13,7 +13,9 @@
     "test": "pnpm -r run test",
     "e2e": "pnpm -r --workspace-concurrency=1 run e2e",
     "deploy:web": "pnpm --filter pinchword-web build && wrangler deploy --config apps/web/wrangler.jsonc",
+    "bump": "node apps/desktop/scripts/bump.ts",
     "release": "node apps/desktop/scripts/release.ts",
+    "ship": "node apps/desktop/scripts/ship.ts",
     "release:key": "node apps/desktop/scripts/release-key.ts"
   },
   "devDependencies": {
