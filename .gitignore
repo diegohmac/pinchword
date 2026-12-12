@@ -6,3 +6,5 @@ test-results
 playwright-report
 TODO.md
 release
+.astro
+/apps/web/public/download/

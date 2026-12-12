@@ -1,8 +1,8 @@
-# Makes the files people download: release/Gestiq-Mac.dmg and release/Gestiq-Windows.exe.
+# Writes the installers to the workspace's release directory.
 appId: app.gestiq.desktop
 productName: Gestiq
 copyright: Copyright © 2026 Gestiq
-directories: { output: release, buildResources: electron }
+directories: { output: ../../release, buildResources: electron }
 # Vite already put everything the app needs in dist/, so no packages go in.
 files: [dist/main.js, dist/page, package.json, LICENSE-APACHE-2.0.txt, '!node_modules']
 npmRebuild: false
