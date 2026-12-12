@@ -12,7 +12,7 @@
     "setup": "node node_modules/electron/install.js && node scripts/fetch-model.mjs",
     "dev": "node scripts/dev.ts",
     "build": "tsc --noEmit -p . && vite build && vite build --config electron/vite.config.ts",
-    "installers": "pnpm build && electron-builder --mac --win",
+    "installers": "pnpm build && electron-builder --mac --win -c.mac.identity=-",
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run",
     "e2e": "pnpm build && playwright test"

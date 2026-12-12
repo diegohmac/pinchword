@@ -16,15 +16,17 @@ electronFuses:
   onlyLoadAppFromAsar: true
   grantFileProtocolExtraPrivileges: false
 mac:
-  target: [{ target: dmg, arch: arm64 }]
+  # The zip is what an installed app updates itself from.
+  target: [{ target: dmg, arch: arm64 }, { target: zip, arch: arm64 }]
   artifactName: Gestiq-Mac.${ext}
   icon: electron/icon.icns
   category: public.app-category.productivity
   minimumSystemVersion: '13.0'
   electronLanguages: [en]
-  # Not signed by Apple yet, so a Mac that downloads it warns before opening it. See the README.
-  identity: '-'
-  hardenedRuntime: false
+  # pnpm release signs with the Developer ID and notarizes. pnpm installers signs only for this Mac.
+  hardenedRuntime: true
+  entitlements: electron/entitlements.mac.plist
+  entitlementsInherit: electron/entitlements.mac.plist
   extendInfo:
     NSCameraUsageDescription: Gestiq uses the camera to follow your hands. Video is processed on this Mac and never uploaded or saved.
     # Electron's own reasons for things Gestiq never asks for.

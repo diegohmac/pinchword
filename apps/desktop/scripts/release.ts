@@ -1,6 +1,8 @@
-// `pnpm release`: builds the installers for the version in apps/desktop/package.json, signs the release record,
+// `pnpm release`: builds the installers for the version in apps/desktop/package.json, signs them (the Mac app
+// with the Developer ID and notarized, every Windows program through SimplySign), signs the release record,
 // uploads everything to the downloads bucket, checks it over HTTPS and tags the commit. It never commits.
-// `pnpm release --dry-run` builds and signs, uploads nothing, and lists what a real release would stop at.
+// Signing settings come from .secrets/release.env. `pnpm release --dry-run` builds and signs, uploads nothing,
+// and lists what a real release would stop at.
 // A release that stops partway can run again: a version built from the same commit and domain is reused, and
 // files already uploaded for it are skipped.
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -8,15 +10,18 @@ import { createHash, randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { INSTALLERS, MAX_INSTALLER, readRelease, RECORD, signRelease, type Platform } from '../electron/release.ts'
-import { releaseFor, uploads, versionProblem } from './releasePlan.ts'
+import { builderArguments, MAC_SETTINGS, platformEnvironment, releaseFor, releaseSettings, uploads, versionProblem } from './releasePlan.ts'
+import { chainProblems, judgeWindowsFiles, listPortableExecutables, probeSigner, readRecord, verifyFiles, WINDOWS_SETTINGS } from './windowsSign.ts'
 
 const dryRun = process.argv.includes('--dry-run')
 const root = join(import.meta.dirname, '../../..')
 const desktop = join(root, 'apps/desktop')
 const privatePath = join(root, '.secrets/release-private.pem')
 const publicKey = readFileSync(join(desktop, 'electron/release-public.pem'), 'utf8')
+const settingsPath = join(root, '.secrets/release.env')
+const settings = existsSync(settingsPath) ? releaseSettings(readFileSync(settingsPath, 'utf8'), process.env, (file) => readFileSync(file, 'utf8')) : {}
 // A terminal that runs Electron as Node would break the build's checks.
-const env = { ...process.env }
+const env: Record<string, string | undefined> = { ...process.env, ...settings }
 delete env.ELECTRON_RUN_AS_NODE
 
 const problems: string[] = []
@@ -30,10 +35,11 @@ function problem(message: string) {
 }
 const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
 const succeeds = (command: string, args: string[]) => spawnSync(command, args, { cwd: root, stdio: 'ignore', env }).status === 0
-function run(command: string, args: string[]) {
+function run(command: string, args: string[], withEnv = env) {
   console.log(`\n$ ${command} ${args.join(' ')}`)
-  if (spawnSync(command, args, { cwd: root, stdio: 'inherit', env }).status !== 0) problem(`${command} ${args.join(' ')} failed.`)
+  if (spawnSync(command, args, { cwd: root, stdio: 'inherit', env: withEnv }).status !== 0) problem(`${command} ${args.join(' ')} failed.`)
 }
+const output = (command: string, args: string[]) => spawnSync(command, args, { encoding: 'utf8', env })
 
 // ---- what is being released --------------------------------------------------------------------
 const { domain, bucket } = JSON.parse(readFileSync(join(root, 'distribution.json'), 'utf8')) as { domain: string | null; bucket: string }
@@ -59,6 +65,24 @@ if (!privateKey) problem(`${privatePath} is missing. Restore it from your copy. 
 if (!succeeds('pnpm', ['exec', 'wrangler', 'whoami'])) problem('Wrangler isn’t logged in to Cloudflare. Run pnpm exec wrangler login.')
 else if (!succeeds('pnpm', ['exec', 'wrangler', 'r2', 'bucket', 'info', bucket])) problem(`Cloudflare has no R2 bucket called ${bucket}.`)
 
+// ---- what signing needs -------------------------------------------------------------------------
+// A release is always signed. A dry run without some setting builds that platform unsigned and says so.
+const missingMac = MAC_SETTINGS.filter((name) => !env[name])
+const macSigned = missingMac.length === 0 && existsSync(env.CSC_LINK!) && existsSync(env.APPLE_API_KEY!)
+if (!macSigned) problem(`The Mac can’t be signed: set ${missingMac.length ? missingMac.join(', ') : 'CSC_LINK and APPLE_API_KEY to files that exist'} in .secrets/release.env.`)
+const missingWindows = WINDOWS_SETTINGS.filter((name) => !env[name])
+let windowsSigned = missingWindows.length === 0
+if (!windowsSigned) problem(`Windows can’t be signed: set ${missingWindows.join(', ')} in .secrets/release.env.`)
+else {
+  const tools = ['jsign', 'osslsigncode'].filter((tool) => !succeeds('which', [tool]))
+  const chain = existsSync(env.WIN_SIGN_CHAIN!) ? chainProblems(readFileSync(env.WIN_SIGN_CHAIN!, 'utf8'), env.WIN_PUBLISHER_NAME!) : ['WIN_SIGN_CHAIN isn’t a file.']
+  const signer = tools.length || chain.length ? undefined : await probeSigner(env)
+  for (const issue of [...tools.map((tool) => `${tool} isn’t installed. Install it with Homebrew.`), ...chain, ...(signer ? [signer] : [])]) {
+    windowsSigned = false
+    problem(issue)
+  }
+}
+
 // ---- build and sign -----------------------------------------------------------------------------
 const folder = join(root, 'release', version)
 const stamp = join(folder, 'built-from')
@@ -68,7 +92,17 @@ if (existsSync(stamp) && readFileSync(stamp, 'utf8') === built && existsSync(joi
 } else {
   run('pnpm', ['typecheck'])
   run('pnpm', ['test'])
-  run('pnpm', ['--filter', 'gestiq', 'run', 'installers'])
+  const builtTo = join(root, 'release')
+  for (const old of [...Object.values(INSTALLERS), 'mac-arm64', 'win-unpacked', 'windows-signing.jsonl']) rmSync(join(builtTo, old), { recursive: true, force: true })
+  // The app learns here whether it may update itself on a Mac.
+  run('pnpm', ['--filter', 'gestiq', 'run', 'build'], { ...env, GESTIQ_MAC_SIGNED: String(macSigned) })
+  const hook = join(desktop, 'scripts/windowsSign.ts')
+  const signingRecord = join(builtTo, 'windows-signing.jsonl')
+  run('pnpm', ['--filter', 'gestiq', ...builderArguments('mac', macSigned, { hook })], platformEnvironment(env, 'mac'))
+  run('pnpm', ['--filter', 'gestiq', ...builderArguments('windows', windowsSigned, { hook, publisher: env.WIN_PUBLISHER_NAME })],
+    { ...platformEnvironment(env, 'windows'), WIN_SIGN_RECORD: signingRecord })
+  if (macSigned) checkMac(join(builtTo, 'mac-arm64/Gestiq.app'))
+  if (windowsSigned) await checkWindows(builtTo, signingRecord)
   rmSync(folder, { recursive: true, force: true })
   mkdirSync(folder, { recursive: true })
   const files = {} as Record<Platform, Uint8Array>
@@ -86,6 +120,33 @@ if (existsSync(stamp) && readFileSync(stamp, 'utf8') === built && existsSync(joi
     // Only a real release, which got here past every check, leaves a build a rerun can reuse.
     if (domain && !dryRun) writeFileSync(stamp, built)
   }
+}
+
+/** The Mac app must pass Gatekeeper as notarized, carry its ticket, and be signed by the expected team. */
+function checkMac(app: string) {
+  const checks: [string, string[], RegExp | null][] = [
+    ['codesign', ['--verify', '--deep', '--strict', app], null],
+    ['spctl', ['--assess', '--type', 'execute', '--verbose=2', app], /source=Notarized Developer ID/],
+    ['xcrun', ['stapler', 'validate', app], null],
+    ['codesign', ['--display', '--verbose=2', app], new RegExp(`TeamIdentifier=${env.APPLE_TEAM_ID}`)],
+  ]
+  for (const [command, args, expected] of checks) {
+    const result = output(command, args)
+    const said = `${result.stdout}${result.stderr}`
+    if (result.status !== 0 || (expected && !expected.test(said))) problem(`The Mac app didn’t pass ${command} ${args.slice(0, -1).join(' ')}:\n${said.trim()}`)
+  }
+  console.log('\nMac: signed, notarized and stapled.')
+}
+
+/** Every Windows program in the package must be validly signed, and the app's own and the installer by us. */
+async function checkWindows(builtTo: string, signingRecord: string) {
+  const installer = join(builtTo, INSTALLERS.windows)
+  const files = [...listPortableExecutables(join(builtTo, 'win-unpacked')), installer]
+  const ours = new Set([join(builtTo, 'win-unpacked/Gestiq.exe'), installer])
+  const verified = await verifyFiles(files, env.WIN_SIGN_ROOTS!)
+  const issues = judgeWindowsFiles(verified.map((file) => ({ ...file, ours: ours.has(file.path) })), readRecord(signingRecord), env.WIN_PUBLISHER_NAME!)
+  for (const issue of issues) problem(issue)
+  if (!issues.length) console.log(`\nWindows: ${files.length} programs checked, the app and installer signed by ${env.WIN_PUBLISHER_NAME}.`)
 }
 
 if (dryRun) {
@@ -127,4 +188,4 @@ if ((await (await fresh(RECORD)).text()) !== record) problem(`${downloads}/${REC
 if (!tagged) git('tag', '--annotate', `v${version}`, '--message', `Gestiq ${version}`)
 // Pushed every time, since a run that stopped after tagging may not have pushed it. A pushed tag is left as it is.
 git('push', 'origin', `v${version}`)
-console.log(`\nGestiq ${version} is out. Windows apps update themselves, and Macs are offered the download, within 4 hours.`)
+console.log(`\nGestiq ${version} is out. Installed apps find it within 4 hours.`)

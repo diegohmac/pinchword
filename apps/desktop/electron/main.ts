@@ -1,9 +1,10 @@
 // The Gestiq app: one window with the page in it. The page runs sandboxed, has no access to Node, and gets
 // its files and its versions only through electron/page.ts.
-import { app, BrowserWindow, Menu, nativeTheme, protocol, session, shell, systemPreferences, type MenuItemConstructorOptions } from 'electron'
+import { app, autoUpdater, BrowserWindow, Menu, nativeTheme, protocol, session, shell, systemPreferences, type MenuItemConstructorOptions } from 'electron'
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { anyRuns, stopRuns } from '../server/cli.ts'
+import { stageWithSquirrel } from './macUpdate.ts'
 import { ORIGIN, pageServer } from './page.ts'
 import publicKey from './release-public.pem?raw'
 import { findCliFolders } from './shellPath.ts'
@@ -11,11 +12,15 @@ import { CHECK_EVERY_MS, createUpdates, type Updates } from './updates.ts'
 
 /** Where updates come from, set from distribution.json when the app is built. Null until there's a domain. */
 declare const __UPDATES__: { downloads: string; website: string } | null
+/** Whether pnpm release signed this build with the Developer ID, which lets a Mac update itself. */
+declare const __MAC_SIGNED__: boolean
 
 const mac = process.platform === 'darwin'
 /** `pnpm dev` runs the page from Vite. An installed app never does. */
 const devPage = app.isPackaged ? undefined : process.env.GESTIQ_DEV_PAGE
 const origin = devPage ?? ORIGIN
+/** The installer gives an installed app its icon. Running from the code, Electron would show its own. */
+const devIcon = app.isPackaged ? undefined : join(app.getAppPath(), 'electron', 'icon.png')
 // Running from the code keeps its text and settings apart from the installed app's.
 if (!app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', join(app.getPath('appData'), 'Gestiq Dev'))
 
@@ -76,6 +81,7 @@ function startUpdates(): Updates | null {
     fetch: (url, init) => network.fetch(url, { ...init, cache: 'no-store' }),
     run: (file, args) => spawn(file, args, { detached: true, stdio: 'ignore' }).unref(),
     openExternal: (url) => void shell.openExternal(url),
+    stageMac: mac && app.isPackaged && __MAC_SIGNED__ ? (zip) => stageWithSquirrel(autoUpdater, zip) : undefined,
     warn: (message) => console.warn(message),
   })
   void found.clear().then(found.check)
@@ -101,6 +107,7 @@ function openWindow() {
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#16171a' : '#fbfaf6',
     // On Windows the menu shows when Alt is pressed.
     autoHideMenuBar: true,
+    ...(devIcon && { icon: devIcon }),
     // Macs check spelling themselves. Elsewhere Electron would download a dictionary from Google.
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: !app.isPackaged, spellcheck: mac },
   })
@@ -141,8 +148,17 @@ else {
   })
   const ready = app.isPackaged ? findCliFolders() : Promise.resolve()
   void app.whenReady().then(() => {
+    if (mac && devIcon) app.dock?.setIcon(devIcon)
     updates = startUpdates()
-    const restart = { current: () => updates?.current() ?? null, apply: () => updates?.apply() && app.quit() }
+    const restart = {
+      current: () => updates?.current() ?? null,
+      apply: () => {
+        if (!updates?.apply()) return
+        // macOS's updater restarts into the new version itself. Its own quit can't wait for a CLI, so those stop first.
+        if (mac) void stopRuns().then(() => autoUpdater.quitAndInstall())
+        else app.quit()
+      },
+    }
     protocol.handle('app', pageServer(join(import.meta.dirname, 'page'), ready, restart))
     guard()
     menu()

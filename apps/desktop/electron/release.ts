@@ -3,8 +3,9 @@
 // change files in the downloads bucket still can't get the app to run an installer we didn't release.
 import { createPublicKey, sign, verify, type KeyObject } from 'node:crypto'
 
-export type Platform = 'mac' | 'windows'
-export const INSTALLERS: Record<Platform, string> = { mac: 'Gestiq-Mac.dmg', windows: 'Gestiq-Windows.exe' }
+/** `mac` and `windows` are what people download. `macUpdate` is the zip an installed Mac app updates itself from. */
+export type Platform = 'mac' | 'macUpdate' | 'windows'
+export const INSTALLERS: Record<Platform, string> = { mac: 'Gestiq-Mac.dmg', macUpdate: 'Gestiq-Mac.zip', windows: 'Gestiq-Windows.exe' }
 /** The record's name, at the root of the downloads address and beside each version's installers. */
 export const RECORD = 'release.json'
 /** Wrangler can't upload a bigger file, and the app won't download one. */
@@ -48,7 +49,11 @@ export function readRelease(record: string, publicKey: KeyObject | string): Rele
   if (typeof release.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(release.date)) throw new Error('The release has no date.')
   if (typeof release.files !== 'object' || release.files === null) throw new Error('The release has no files.')
   for (const [platform, file] of Object.entries(release.files)) {
-    if (!(platform in INSTALLERS)) throw new Error(`The release names an unknown platform, ${platform}.`)
+    // A later release may list files this version doesn't know. It never uses them, so it passes them over.
+    if (!(platform in INSTALLERS)) {
+      delete release.files[platform as Platform]
+      continue
+    }
     const ok = file?.path === releasePath(release.version, platform as Platform)
       && Number.isSafeInteger(file.size) && file.size > 0 && file.size <= MAX_INSTALLER
       && typeof file.sha512 === 'string' && Buffer.from(file.sha512, 'base64').length === 64

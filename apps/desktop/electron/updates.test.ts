@@ -1,9 +1,11 @@
 import { createHash, generateKeyPairSync } from 'node:crypto'
+import { EventEmitter } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { releaseFor, uploads, versionProblem } from '../scripts/releasePlan.ts'
+import { serveUpdate, stageWithSquirrel } from './macUpdate.ts'
 import { compareVersions, readRelease, signRelease, type Release } from './release.ts'
 import { createUpdates, type UpdateDeps } from './updates.ts'
 
@@ -15,7 +17,8 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 const MAC = new TextEncoder().encode('mac installer')
 const WINDOWS = new TextEncoder().encode('windows installer, a little longer')
-const release = (version: string) => releaseFor(version, '2026-12-12', { mac: MAC, windows: WINDOWS })
+const ZIP = new TextEncoder().encode('mac update zip')
+const release = (version: string) => releaseFor(version, '2026-12-12', { mac: MAC, macUpdate: ZIP, windows: WINDOWS })
 
 describe('the release record', () => {
   it('reads back what was signed, and nothing signed by another key or changed after', () => {
@@ -38,7 +41,9 @@ describe('the release record', () => {
     expect(odd((r) => (r.files.windows!.size = 0))).toThrow(/windows/)
     expect(odd((r) => (r.files.windows!.sha512 = 'short'))).toThrow(/windows/)
     expect(odd((r) => (r.version = '1.0'))).toThrow(/version/)
-    expect(odd((r) => Object.assign(r.files, { linux: r.files.mac }))).toThrow(/linux/)
+    const later = release('0.2.0')
+    Object.assign(later.files, { linux: later.files.mac })
+    expect(readRelease(signRelease(later, keys.privateKey), publicKey).files).toEqual(release('0.2.0').files)
   })
 
   it('compares versions by number', () => {
@@ -60,7 +65,7 @@ describe('the release script', () => {
   it('uploads the version’s files first and the record the app reads last', () => {
     const keys = uploads('0.2.0', '/staged').map((u) => u.key)
     expect(keys).toEqual([
-      'releases/0.2.0/Gestiq-Mac.dmg', 'releases/0.2.0/Gestiq-Windows.exe', 'releases/0.2.0/release.json',
+      'releases/0.2.0/Gestiq-Mac.dmg', 'releases/0.2.0/Gestiq-Mac.zip', 'releases/0.2.0/Gestiq-Windows.exe', 'releases/0.2.0/release.json',
       'Gestiq-Mac.dmg', 'Gestiq-Windows.exe', 'release.json',
     ])
     expect(uploads('0.2.0', '/staged').at(-1)!.cache).toBe('no-cache')
@@ -176,7 +181,7 @@ describe('updating', () => {
 describe('a download that can’t be written', () => {
   it('gives up and checks again later instead of waiting forever', async () => {
     const big = new Uint8Array(4 * 1024 * 1024)
-    const files = { 'release.json': signRelease(releaseFor('0.2.0', '2026-12-12', { mac: MAC, windows: big }), keys.privateKey), 'releases/0.2.0/Gestiq-Windows.exe': big }
+    const files = { 'release.json': signRelease(releaseFor('0.2.0', '2026-12-12', { mac: MAC, macUpdate: ZIP, windows: big }), keys.privateKey), 'releases/0.2.0/Gestiq-Windows.exe': big }
     // A folder where the installer should be makes every write fail, as a full disk would.
     const { fetch } = site(files)
     const folder = mkdtempSync(join(dir, 'full-'))
@@ -191,5 +196,96 @@ describe('a download that can’t be written', () => {
     })
     await updates.check()
     expect([updates.current(), warnings.length]).toEqual([null, 1])
+  })
+})
+
+describe('a signed Mac', () => {
+  const withZip = (version: string) => ({ ...published(version), [`releases/${version}/Gestiq-Mac.zip`]: ZIP })
+  const signedMac = (files: Record<string, Uint8Array | string>, stageMac: (zip: string) => Promise<void>) => {
+    const { fetch } = site(files)
+    const warnings: string[] = []
+    const updates = createUpdates({
+      platform: 'darwin', version: '0.1.0', downloads: 'https://downloads.test', website: 'https://gestiq.test/#download', publicKey,
+      folder: mkdtempSync(join(dir, 'mac-')), fetch, run: () => {}, openExternal: () => {}, stageMac, warn: (m) => warnings.push(m),
+    })
+    return { updates, warnings }
+  }
+
+  it('hands the checked zip to macOS’s updater and offers a restart', async () => {
+    const staged: string[] = []
+    const { updates } = signedMac(withZip('0.2.0'), async (zip) => void staged.push(readFileSync(zip, 'utf8')))
+    await updates.check()
+    expect([updates.current(), staged]).toEqual([{ action: 'restart', version: '0.2.0' }, ['mac update zip']])
+    expect(updates.apply()).toBe(true)
+  })
+
+  it('offers the website when macOS’s updater refuses, and tries a failed download again later', async () => {
+    const refused = signedMac(withZip('0.2.0'), async () => { throw new Error('not signed by the same developer') })
+    await refused.updates.check()
+    expect(refused.updates.current()).toEqual({ action: 'download', version: '0.2.0' })
+    expect(refused.warnings[0]).toMatch(/same developer/)
+
+    const staged: string[] = []
+    const broken = signedMac({ ...withZip('0.2.0'), 'releases/0.2.0/Gestiq-Mac.zip': 'another zip' }, async (zip) => void staged.push(zip))
+    await broken.updates.check()
+    expect([broken.updates.current(), staged]).toEqual([null, []])
+  })
+})
+
+describe('handing a zip to macOS’s updater', () => {
+  /** A stand in for Squirrel: reads the feed like Squirrel does, then the zip it points at. */
+  function squirrel(after: (zip: Buffer, emit: EventEmitter) => void) {
+    const emit = new EventEmitter()
+    let feed = ''
+    return Object.assign(emit, {
+      setFeedURL: ({ url }: { url: string }) => void (feed = url),
+      checkForUpdates: () => void (async () => {
+        const { url } = (await (await fetch(feed)).json()) as { url: string }
+        after(Buffer.from(await (await fetch(url)).arrayBuffer()), emit)
+      })(),
+    })
+  }
+
+  it('serves the zip only at the address in the feed, and stops serving it afterwards', async () => {
+    const zip = join(dir, 'update.zip')
+    writeFileSync(zip, 'the update')
+    let got = ''
+    let feedAddress = ''
+    const fake = squirrel((bytes, emit) => {
+      got = bytes.toString()
+      emit.emit('update-downloaded')
+    })
+    const setFeed = fake.setFeedURL
+    fake.setFeedURL = (options) => {
+      feedAddress = options.url
+      setFeed(options)
+    }
+    await stageWithSquirrel(fake, zip)
+    expect(got).toBe('the update')
+    expect(feedAddress).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{48}\/feed\.json$/)
+    await expect(fetch(feedAddress)).rejects.toThrow()
+  })
+
+  it('fails when the updater refuses, finds nothing, can’t start, or takes too long', async () => {
+    const zip = join(dir, 'update.zip')
+    writeFileSync(zip, 'the update')
+    await expect(stageWithSquirrel(squirrel((_, emit) => emit.emit('error', new Error('code signature'))), zip)).rejects.toThrow(/code signature/)
+    await expect(stageWithSquirrel(squirrel((_, emit) => emit.emit('update-not-available')), zip)).rejects.toThrow(/no update/)
+    const unsigned = Object.assign(new EventEmitter(), { setFeedURL: () => { throw new Error('Could not get code signature') }, checkForUpdates: () => {} })
+    await expect(stageWithSquirrel(unsigned, zip)).rejects.toThrow(/code signature/)
+    const slow = squirrel(() => {})
+    await expect(stageWithSquirrel(slow, zip, 200)).rejects.toThrow(/too long/)
+    // An error after the wait gave up goes to the log instead of crashing the app.
+    expect(() => slow.emit('error', new Error('late'))).not.toThrow()
+  })
+
+  it('answers nothing at a guessed address', async () => {
+    const zip = join(dir, 'update.zip')
+    writeFileSync(zip, 'the update')
+    const served = await serveUpdate(zip)
+    const origin = new URL(served.feed).origin
+    expect((await fetch(`${origin}/feed.json`)).status).toBe(404)
+    expect((await fetch(`${origin}/update.zip`)).status).toBe(404)
+    served.close()
   })
 })

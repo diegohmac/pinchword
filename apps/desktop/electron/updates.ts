@@ -1,8 +1,10 @@
 // Finding and installing new versions. The app reads the signed release record at start and every 4 hours.
 // On Windows a newer version's installer downloads quietly, is checked against the record, and runs when the
-// app quits; Restart to update quits and opens the new version. macOS won't let an unsigned app replace
-// itself, so a Mac offers the website's download instead. Nothing here ever runs a file the record didn't
-// describe, and a failed check only goes to the log.
+// app quits; Restart to update quits and opens the new version. A signed Mac downloads the update zip, checks
+// it the same way and hands it to macOS's updater (Squirrel), which also refuses an app signed by anyone else.
+// An unsigned Mac can't replace itself, so it offers the website's download instead, and so does a signed one
+// whose updater refused. Nothing here ever installs a file the record didn't describe, and a failed check
+// only goes to the log.
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { createWriteStream, readFileSync } from 'node:fs'
@@ -26,12 +28,14 @@ export type UpdateDeps = {
   /** The website's download section, for a Mac. */
   website: string
   publicKey: string
-  /** Where a Windows installer is downloaded to. Emptied at start. */
+  /** Where an update is downloaded to. Emptied at start. */
   folder: string
   fetch: (url: string, init: { signal: AbortSignal }) => Promise<Response>
   /** Starts the installer and leaves it running after the app quits. */
   run: (file: string, args: string[]) => void
   openExternal: (url: string) => void
+  /** A signed Mac's updater, which takes a checked update zip and installs it at the next restart. */
+  stageMac?: (zip: string) => Promise<void>
   warn: (message: string) => void
 }
 
@@ -103,7 +107,29 @@ export function createUpdates(deps: UpdateDeps) {
       if (!response.ok) throw new Error(`The release record answered ${response.status}.`)
       const release = readRelease(new TextDecoder().decode(await readLimited(response, MAX_RECORD)), deps.publicKey)
       if (compareVersions(release.version, deps.version) <= 0) return
-      if (deps.platform === 'darwin' && release.files.mac) offer = { action: 'download', version: release.version }
+      const { mac, macUpdate } = release.files
+      if (deps.platform === 'darwin' && deps.stageMac && macUpdate) {
+        const file = join(deps.folder, INSTALLERS.macUpdate)
+        try {
+          await download(`${deps.downloads}/${macUpdate.path}`, file, macUpdate.size, macUpdate.sha512)
+        } catch (e) {
+          // A failed download is tried again at the next check.
+          await rm(deps.folder, { recursive: true, force: true })
+          throw e
+        }
+        try {
+          await deps.stageMac(file)
+          offer = { action: 'restart', version: release.version }
+          return
+        } catch (e) {
+          // macOS's updater won't take it, for one if the app runs from somewhere it can't replace. The
+          // website still has the new version.
+          await rm(deps.folder, { recursive: true, force: true })
+          if (mac) offer = { action: 'download', version: release.version }
+          throw e
+        }
+      }
+      if (deps.platform === 'darwin' && mac) offer = { action: 'download', version: release.version }
       const windows = release.files.windows
       if (deps.platform === 'win32' && windows) {
         const file = join(deps.folder, INSTALLERS.windows)
