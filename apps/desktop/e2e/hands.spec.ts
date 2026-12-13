@@ -61,7 +61,8 @@ test('the page opens on an empty editor, and turning on the camera moves the poi
   await button(page, 'Turn on camera').click()
   await expect(hands.getByText('Browsing paragraphs')).toBeVisible()
   await expect(hands.locator('.hm-text')).toContainText('I used to replace')
-  await expect(hands.getByRole('button')).toHaveText(['Settings', 'Copy text'])
+  await expect(hands.getByRole('button')).toHaveText(['', 'Settings', 'Copy text'])
+  await expect(button(page, 'Mute gesture sounds')).toBeVisible()
   await expect(pointer).toBeHidden()
 
   const first = makeHand({ cx: 0.4 })
@@ -111,7 +112,22 @@ test('a tracked fist scrolls by the distance the pointer travels, then releases 
   await expect(page.locator('.hm-legend .now')).toContainText('Paragraphs')
 })
 
+// Observe the actual decoded recording and the part Web Audio plays on each gesture.
+async function listen(page: Page) {
+  await page.addInitScript(() => {
+    const sounds: number[] = []
+    Object.assign(window, { sounds })
+    const start = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (when, offset, duration) {
+      start.call(this, when, offset, duration)
+      if (this.buffer && this.context.state === 'running') sounds.push(Math.round((offset ?? 0) * 1000))
+    }
+  })
+  return () => page.evaluate(() => (window as Window & { sounds?: number[] }).sounds)
+}
+
 test('pinch on a word, turn through its alternatives and pinch to keep', async ({ page }) => {
+  const sounds = await listen(page)
   const api = stub(page, '**/api/words', () => ({ alternatives: ['practically', 'pretty much', 'nearly', 'kind of', 'all but', 'totally'] }))
   await openHands(page)
   await browseTo(page, 'word', 'basically')
@@ -139,20 +155,71 @@ test('pinch on a word, turn through its alternatives and pinch to keep', async (
   const selected = strip.locator('.hm-option[aria-pressed="true"]')
   await turnOptions(page, 'right')
   await expect(selected).toHaveText('basically')
+  expect(await sounds()).toEqual([0])
   for (const name of ['totally', 'all but', 'kind of', 'nearly', 'pretty much', 'practically']) {
     await turnOptions(page, 'left')
     await expect(selected).toHaveText(name)
   }
   await turnOptions(page, 'left')
   await expect(selected).toHaveText('practically')
+  // The last two options shift the lowest tick down. Turning past either end stays silent.
+  expect(await sounds()).toEqual([0, 900, 720, 540, 360, 360, 360])
   await expect(page.locator('.hm-mark')).toHaveText('practically')
   await page.screenshot({ path: 'test-results/shots/hands-3-word.png' })
   await pinch(page)
   await expect(page.getByText('Browsing words')).toBeVisible()
   await expect(script(page)).toHaveValue(/look practically broken/)
+  expect((await sounds())?.at(-1)).toBe(180)
+})
+
+test('muting by hand survives a reload and switching back on restores gesture sounds', async ({ page }) => {
+  const sounds = await listen(page)
+  const api = stub(page, '**/api/words', () => ({ alternatives: ['nearly', 'practically'] }))
+  api.release()
+  await openHands(page)
+  await pointAt(page, button(page, 'Mute gesture sounds'))
+  await pinch(page)
+  await expect(button(page, 'Turn on gesture sounds')).toBeVisible()
+  await page.reload()
+  await expect(button(page, 'Turn on gesture sounds')).toBeVisible()
+  await browseTo(page, 'word', 'basically')
+  await pinch(page)
+  await expect(button(page, 'nearly')).toBeVisible()
+  await turnOptions(page, 'left')
+  await pinch(page)
+  await expect(script(page)).toHaveValue(/look practically broken/)
+  expect(await sounds()).toEqual([])
+
+  await button(page, 'Turn on gesture sounds').click()
+  await browseTo(page, 'word', 'practically')
+  await pinch(page)
+  await button(page, 'nearly').hover()
+  await thumbsDown(page)
+  expect(await sounds()).toEqual([0])
+})
+
+test('a retry, returning to Original and leaving it unchanged are silent', async ({ page }) => {
+  const sounds = await listen(page)
+  let failed = false
+  await page.route('**/api/words', route => {
+    if (failed) return route.fulfill({ json: { alternatives: ['nearly', 'practically'] } })
+    failed = true
+    return route.fulfill({ status: 502, json: { error: 'down' } })
+  })
+  await openHands(page)
+  await browseTo(page, 'word', 'basically')
+  await pinch(page)
+  await button(page, 'Try again').click()
+  await expect(button(page, 'nearly')).toBeVisible()
+  await turnOptions(page, 'left')
+  await turnOptions(page, 'right')
+  await pinch(page)
+  await expect(script(page)).toHaveValue(SCRIPT)
+  expect(await sounds()).toEqual([0, 900])
 })
 
 test('pinch on a sentence, turn to a warmer tone and pinch to keep', async ({ page }) => {
+  const sounds = await listen(page)
   const api = stub(page, '**/api/tone', () => ({
     tones: [
       { step: -2, text: 'Everyone did it, and the ads framed old phones as broken.' },
@@ -178,9 +245,11 @@ test('pinch on a sentence, turn to a warmer tone and pinch to keep', async ({ pa
   await page.screenshot({ path: 'test-results/shots/hands-4-tone.png' })
   await pinch(page)
   await expect(script(page)).toHaveValue(/Honestly, everyone I knew did it, and those ads made my old phone feel broken\./)
+  expect(await sounds()).toEqual([0, 540, 180])
 })
 
 test('pinch on a paragraph, turn to a shorter version and pinch to keep', async ({ page }) => {
+  const sounds = await listen(page)
   const api = stub(page, '**/api/variants', (body) => ({
     variants: (body.direction === 'shorter'
       ? ['Last year I added it all up: almost four thousand dollars over five years. A trip to Japan.', 'Last year I added it up: four thousand dollars in five years.', 'Four thousand dollars in five years.']
@@ -200,6 +269,23 @@ test('pinch on a paragraph, turn to a shorter version and pinch to keep', async 
   await expect(page.locator('.hm-label')).toHaveText('Paragraph length Shorter, 1 of 3')
   await pinch(page)
   await expect(script(page)).toHaveValue(/\n\nLast year I added it all up: almost four thousand dollars over five years\. A trip to Japan\.\n\n/)
+  expect(await sounds()).toEqual([0, 720, 180])
+})
+
+test('a missing sound device cannot block an edit', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'AudioContext', { value: undefined })
+  })
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  const api = stub(page, '**/api/words', () => ({ alternatives: ['nearly'] }))
+  api.release()
+  await openHands(page)
+  await browseTo(page, 'word', 'basically')
+  await pinch(page)
+  await button(page, 'nearly').click()
+  await expect(script(page)).toHaveValue(/look nearly broken/)
+  expect(errors).toEqual([])
 })
 
 test('finger counts leave options open and Esc discards a preview', async ({ page }) => {
@@ -322,10 +408,10 @@ test('Not now leaves the camera off with a button to turn it on later', async ({
   await button(page, 'Not now').click()
   await expect(page.getByText('Edit with your hands')).toHaveCount(0)
   await expect(page.locator('.hm-brand')).toHaveText('Pinchword')
-  await expect(page.getByRole('main').getByRole('button')).toHaveText(['Turn on camera', 'Settings', 'Copy text'])
+  await expect(page.getByRole('main').getByRole('button')).toHaveText(['Turn on camera', '', 'Settings', 'Copy text'])
   await button(page, 'Turn on camera').click()
   await expect(page.locator('.hm-label')).toHaveText('Browsing paragraphs')
-  await expect(page.getByRole('main').getByRole('button')).toHaveText(['Settings', 'Copy text'])
+  await expect(page.getByRole('main').getByRole('button')).toHaveText(['', 'Settings', 'Copy text'])
 })
 
 test('Try an example fills an empty page and leaves the cursor in the text', async ({ page }) => {
@@ -427,6 +513,7 @@ test('setup, camera and gestures stay outside the draft as the window changes si
     else expect(controls.x).toBeGreaterThanOrEqual(area.x + area.width)
     expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true)
     await expect(button(page, 'Copy text')).toBeInViewport({ ratio: 1 })
+    await expect(button(page, 'Mute gesture sounds').locator('svg')).toBeInViewport({ ratio: 1 })
   }
   await checkPanel(true)
   await page.screenshot({ path: 'test-results/shots/compact-setup.png' })

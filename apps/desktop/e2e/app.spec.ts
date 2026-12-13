@@ -55,7 +55,12 @@ test('the app opens the editor filling the screen, gets versions from the CLI, a
   await expect(page).toHaveTitle('Pinchword')
   expect(await computer.app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isMaximized())).toBe(true)
   await page.getByLabel('Text').fill(SENTENCE)
+  const recording = page.waitForResponse(response => response.url().endsWith('.wav'))
   await page.getByRole('button', { name: 'Turn on camera' }).click()
+  const audio = await recording
+  expect(audio.url()).toMatch(/^app:\/\/pinchword\/assets\/gestures-.*\.wav$/)
+  expect(audio.headers()['content-type']).toBe('audio/wav')
+  expect((await audio.body()).toString('ascii', 0, 4)).toBe('RIFF')
   // The label only says this once the camera runs and the hand model has loaded from inside the app.
   await expect(page.locator('.hm-label')).toHaveText('Browsing paragraphs')
   await expect(page.locator('.hm-peek')).toContainText('Can’t find your hand', { timeout: 20_000 })

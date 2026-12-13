@@ -17,6 +17,8 @@ type TopBarProps = {
   /** Shown after the camera card was put off with Not now. */
   onTurnOnCamera: (() => void) | null
   onOpenSettings: () => void
+  soundsOn: boolean
+  onToggleSounds: () => void
 }
 
 /** Copies the whole text, then says how that went for two seconds. */
@@ -56,7 +58,8 @@ function UpdateButton() {
   )
 }
 
-export function TopBar({ cameraOn, cameraBroken, words, text, onTurnOnCamera, onOpenSettings }: TopBarProps) {
+export function TopBar({ cameraOn, cameraBroken, words, text, onTurnOnCamera, onOpenSettings, soundsOn, onToggleSounds }: TopBarProps) {
+  const soundLabel = soundsOn ? 'Mute gesture sounds' : 'Turn on gesture sounds'
   return (
     <header className="hm-top">
       <div className="hm-brand"><img src={logo} alt="" />Pinchword</div>
@@ -69,6 +72,9 @@ export function TopBar({ cameraOn, cameraBroken, words, text, onTurnOnCamera, on
             Turn on camera
           </button>
         )}
+        <button className="hm-exit hm-sound" onClick={onToggleSounds} aria-label={soundLabel} title={soundLabel}>
+          <Icon name={soundsOn ? 'sound' : 'muted'} />
+        </button>
         <button className="hm-exit" onClick={onOpenSettings}>
           <Icon name="settings" />Settings
         </button>

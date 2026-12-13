@@ -21,6 +21,7 @@ import { useBrowse } from './useBrowse.ts'
 import { useButtons } from './useButtons.ts'
 import { useHandsCamera } from './useHandsCamera.ts'
 import { useFocus } from './useFocus.ts'
+import { useGestureSounds } from './useGestureSounds.ts'
 
 type Props = {
   draft: Draft
@@ -30,7 +31,7 @@ type Props = {
   /** The writer typed, pasted or deleted. */
   onChange: (text: string) => void
   /** Writes a kept change if the paragraph still reads `before`. */
-  onKeep: (paragraphId: string, before: string, after: string) => void
+  onKeep: (paragraphId: string, before: string, after: string) => boolean
   onOpenSettings: () => void
   onCloseSettings: () => void
   /** While Settings is open, Escape and the hands belong to it. */
@@ -59,8 +60,9 @@ export function HandsMode({ draft, provider, installed, onChange, onKeep, onOpen
   const draftRef = useRef(draft)
   draftRef.current = draft
 
-  const { focus, focusRef, openFocus, previewOption, keepOption, leave, abortRequest } = useFocus(draftRef, onKeep)
-  const options = useOptionDial(focus, focusRef, previewOption)
+  const sounds = useGestureSounds(cameraOn)
+  const { focus, focusRef, openFocus, previewOption, keepOption, leave, abortRequest } = useFocus(draftRef, onKeep, sounds.play)
+  const options = useOptionDial(focus, focusRef, previewOption, sounds.play)
   const browse = useBrowse(paragraphs, cameraOn && !focus, textRef)
   const browseKind = browse.level
   const buttons = useButtons()
@@ -194,6 +196,8 @@ export function HandsMode({ draft, provider, installed, onChange, onKeep, onOpen
         text={draft.text}
         onTurnOnCamera={camera === 'off' ? turnOnCamera : null}
         onOpenSettings={onOpenSettings}
+        soundsOn={sounds.enabled}
+        onToggleSounds={sounds.toggle}
       />
 
       <div className="hm-workspace">

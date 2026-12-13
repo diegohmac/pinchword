@@ -9,7 +9,12 @@ import type { HandPoint } from './pointer.ts'
 import { pinchApart, PINCH_TOGETHER } from './shapes.ts'
 
 /** Turning a hand that grabbed like a dial steps through the options. Where it is on the screen doesn't matter. */
-export function useOptionDial(focus: Focus | null, focusRef: RefObject<Focus | null>, preview: (selection: number | null) => void) {
+export function useOptionDial(
+  focus: Focus | null,
+  focusRef: RefObject<Focus | null>,
+  preview: (selection: number | null) => void,
+  tick: (pitch: number) => void,
+) {
   const dial = useRef(new Dial())
   const [grabbed, setGrabbed] = useState(false)
   const held = useRef<number | null>(null)
@@ -49,7 +54,14 @@ export function useOptionDial(focus: Focus | null, focusRef: RefObject<Focus | n
       if (!step) return turned
       steppedAt.current = event.t
       const options = optionOrder(current)
-      const next = options[Math.min(options.length - 1, Math.max(0, options.indexOf(current.sel) + step))]!
+      const index = Math.min(options.length - 1, Math.max(0, options.indexOf(current.sel) + step))
+      const next = options[index]!
+      if (current.sel !== next && !isOriginal(current, next)) {
+        // The demo descends through the last four words and rises with the tone or length.
+        if (current.unit.kind === 'word') tick(index - (options.length - 5))
+        else if (current.unit.kind === 'sentence') tick(next)
+        else tick(next < 0 ? 3 + next : next - 1)
+      }
       held.current = next
       preview(next)
       return turned

@@ -12,6 +12,7 @@ const TYPES: Record<string, string> = {
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.wasm': 'application/wasm',
+  '.wav': 'audio/wav',
 }
 
 /** The file behind an address, relative to the built page. Null for any name the build couldn't have made. */

@@ -47,6 +47,11 @@ const installers = distribution.repo ? `https://github.com/${distribution.repo}/
                 Download for Windows
               </a>
             </div>
+            <button type="button" class="watch-button" aria-haspopup="dialog" aria-controls="watch-dialog">
+              <span class="watch-marker" aria-hidden="true"></span>
+              <strong>Watch the demo</strong>
+              <span class="watch-duration">0:36</span>
+            </button>
           </div>
           <Pinch />
         </div>
@@ -73,5 +78,11 @@ const installers = distribution.repo ? `https://github.com/${distribution.repo}/
         <a class="jump" href="#download">Download <span aria-hidden="true">↑</span></a>
       </div>
     </footer>
+    <dialog id="watch-dialog" aria-label="Watch the demo">
+      <div class="watch-player">
+        <button type="button" class="watch-close" autofocus>Close <span aria-hidden="true">×</span></button>
+        <video controls playsinline preload="none" poster="/demo.webp" data-src="/demo.mp4"></video>
+      </div>
+    </dialog>
   </body>
 </html>

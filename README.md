@@ -2,6 +2,8 @@
 
 A text editor you work with your hands, for Mac and Windows. Point at a word, sentence or paragraph, pinch to open it, and turn your hand like a dial to try another word, a different tone or a new length. The versions come from your own Claude Code or Codex, so it's free.
 
+[![Watch the 36 second Pinchword demo](docs/demo.webp)](https://pinchword.com/#watch)
+
 It was inspired by [Kat the Poet Engineer's gestural writing demo](https://x.com/poetengineer__/status/2094469325096636499). The design is our own.
 
 Download it from [pinchword.com](https://pinchword.com), where you can also try the editing without a camera.
@@ -14,6 +16,7 @@ Download it from [pinchword.com](https://pinchword.com), where you can also try 
 - Grab like a dial and turn to move through the options.
 - Lower your hand to read the preview, then pinch anywhere to keep it, or hold a thumbs down to leave without it.
 - Close your hand into a fist and move it up or down to scroll.
+- The speaker button turns gesture sounds on or off. Pinchword remembers your choice on this computer.
 
 ## Run it
 

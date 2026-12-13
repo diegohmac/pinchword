@@ -7,7 +7,8 @@ import { isOriginal, previewFor, type Focus, type Unit } from './focusModel.ts'
 
 export function useFocus(
   draftRef: RefObject<Draft>,
-  onKeep: (paragraphId: string, before: string, after: string) => void,
+  onKeep: (paragraphId: string, before: string, after: string) => boolean,
+  play: (cue: 'open' | 'keep') => void,
 ) {
   const [focus, setFocusState] = useState<Focus | null>(null)
   const focusRef = useRef<Focus | null>(null)
@@ -49,6 +50,7 @@ export function useFocus(
         longer: [],
         sel: unit.kind === 'word' ? -1 : 0,
       }
+      if (!focusRef.current) play('open')
       setFocus(base)
       const script = d.text
       const settle = (patch: Partial<Focus>) => {
@@ -101,16 +103,16 @@ export function useFocus(
         })
       }
     },
-    [draftRef, setFocus],
+    [draftRef, setFocus, play],
   )
 
   /** Keeps an option, or leaves when it's the original. */
   const keepOption = useCallback((sel: number) => {
     const f = focusRef.current
     if (!f || f.status !== 'ready') return
-    if (!isOriginal(f, sel)) onKeep(f.unit.pid, f.source, previewFor(f, sel))
+    if (!isOriginal(f, sel) && onKeep(f.unit.pid, f.source, previewFor(f, sel))) play('keep')
     leave()
-  }, [leave, onKeep])
+  }, [leave, onKeep, play])
 
   /** Shows an option in the text, or the original when nothing is pointed at. */
   const previewOption = useCallback((sel: number | null) => {

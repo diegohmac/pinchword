@@ -100,6 +100,60 @@ nav a:not(.jump):hover { text-decoration: underline; text-underline-offset: .24e
 #download a { padding: 1em 1.28em; font-weight: 700; }
 #download a:hover { background: var(--muted); }
 #download svg, .modes svg { width: 1.2em; height: 1.2em; }
+.watch-button {
+  display: inline-flex;
+  align-items: center;
+  gap: .55em;
+  min-height: 44px;
+  margin-top: 1.3em;
+  font-size: clamp(.95rem, 1.44vw, 1.2rem);
+}
+.watch-marker {
+  display: grid;
+  place-items: center;
+  width: 1.55em;
+  height: 1.55em;
+  border: 1.5px solid #211938;
+  border-radius: 50%;
+  background: var(--marker);
+  color: #211938;
+}
+.watch-marker::before {
+  content: '';
+  margin-left: .1em;
+  border-block: .24em solid transparent;
+  border-left: .36em solid currentColor;
+}
+.watch-button:hover strong, .watch-close:hover { text-decoration: underline; text-underline-offset: .2em; }
+.watch-duration { color: var(--muted); }
+#watch-dialog {
+  width: min(75rem, calc(100vw - 2rem), calc((100dvh - 5rem) * 16 / 9));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #fff;
+}
+#watch-dialog::backdrop { background: rgb(0 0 0 / 86%); }
+.watch-player { display: flex; flex-direction: column; }
+.watch-close {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-end;
+  gap: .4em;
+  min-height: 44px;
+  padding-inline: .5em;
+  font-size: 1rem;
+}
+.watch-close span { font-size: 1.5em; line-height: 1; }
+.watch-close:focus-visible { outline-color: currentColor; outline-offset: -3px; }
+.watch-player video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+}
 .illustration {
   position: absolute;
   top: 50%;

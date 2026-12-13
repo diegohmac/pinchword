@@ -47,12 +47,12 @@ export function App() {
   const setText = useCallback((text: string) => setDraft({ text }), [])
   // A change kept with the hands. It only applies if the paragraph still reads as it did.
   const keep = useCallback((paragraphId: string, before: string, after: string) => {
-    if (before === after) return
-    setDraft((d) => {
-      const text = replaceParagraph(d.text, paragraphId, before, after)
-      return text === null ? d : { text }
-    })
-  }, [])
+    if (before === after) return false
+    const text = replaceParagraph(draft.text, paragraphId, before, after)
+    if (text === null) return false
+    setDraft({ text })
+    return true
+  }, [draft.text])
 
   return (
     <div className="app">
