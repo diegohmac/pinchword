@@ -8,6 +8,8 @@ It was inspired by [Kat the Poet Engineer's gestural writing demo](https://x.com
 
 Download it from [pinchword.com](https://pinchword.com), where you can also try the editing without a camera.
 
+You need a camera, and Claude Code or Codex installed and signed in.
+
 ## Using it
 
 - Type or paste your text and edit it as usual. Copy text takes the result out.
@@ -17,35 +19,7 @@ Download it from [pinchword.com](https://pinchword.com), where you can also try 
 - Lower your hand to read the preview, then pinch anywhere to keep it, or hold a thumbs down to leave without it.
 - Close your hand into a fist and move it up or down to scroll.
 - The speaker button turns gesture sounds on or off. Pinchword remembers your choice on this computer.
-
-## Run it
-
-You need Node.js 24, pnpm, a camera, and Claude Code or Codex signed in.
-
-```sh
-pnpm install           # both workspace apps; dependency scripts are off and versions are pinned
-pnpm run setup         # downloads Electron and the hand model, checked against pinned hashes
-pnpm dev               # the desktop app, which reloads as you edit
-pnpm dev:web           # the website at http://localhost:4321
-```
-
-- `pnpm dev` keeps its text and settings apart from the installed app's, and its camera permission belongs to the terminal it runs in.
-- After changing `electron/` or `server/`, run `pnpm dev` again.
-
-Settings picks the CLI, model, reasoning level and speed, and remembers them on this computer. Until you pick, it's Claude Code with Haiku 5.5, or Codex with GPT 6.2 Sol when that's the only one installed, at low reasoning and standard speed. `REWRITE_CLI=codex` and `REWRITE_MODEL=<id>` change that starting point, but only to models on the list. The instructions versions are written with are in `server/rewrite.ts` and `server/cli.ts`.
-
-## Checks
-
-```sh
-pnpm typecheck
-pnpm test         # unit tests
-pnpm e2e          # builds and tests both apps using the installed Chrome and Electron
-```
-
-## More
-
-- [How it works](docs/how-it-works.md): where the code lives, and the rules that aren't obvious from it.
-- [Releasing](docs/releasing.md): installers, signing, the website and updates.
+- Settings picks the CLI, model, reasoning level and speed, and remembers them on this computer. Until you pick, it's Claude Code with Haiku 5.5, or Codex with GPT 6.2 Sol when that's the only one installed, at low reasoning and standard speed.
 
 ## Licences
 
