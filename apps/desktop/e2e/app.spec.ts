@@ -134,10 +134,11 @@ test('opening Pinchword twice keeps one window', async ({ computer }) => {
   expect(first.windows()).toHaveLength(1)
 })
 
-test('a Mac finds a newer signed version and offers the website, and ignores one signed by anyone else', async ({ computer }) => {
+test('a Mac finds a newer signed version and offers the website, and ignores one we signed with only one key', async ({ computer }) => {
   test.skip(process.platform !== 'darwin', 'Only a Mac sends people to the website.')
   const ours = generateKeyPairSync('ed25519')
-  const theirs = generateKeyPairSync('ed25519')
+  const oursMlDsa = generateKeyPairSync('ml-dsa-65')
+  const theirsMlDsa = generateKeyPairSync('ml-dsa-65')
   const file = { path: 'download/v9.0.0/Pinchword-Mac.dmg', size: 1, sha512: Buffer.alloc(64).toString('base64') }
   let record = ''
   let asked = 0
@@ -151,6 +152,7 @@ test('a Mac finds a newer signed version and offers the website, and ignores one
     PINCHWORD_UPDATES_URL: `http://127.0.0.1:${(downloads.address() as AddressInfo).port}`,
     PINCHWORD_UPDATES_SITE: 'https://pinchword.test/#download',
     PINCHWORD_UPDATES_KEY: ours.publicKey.export({ type: 'spki', format: 'pem' }) as string,
+    PINCHWORD_UPDATES_KEY_MLDSA65: oursMlDsa.publicKey.export({ type: 'spki', format: 'pem' }) as string,
   }
   const button = (page: Page) => page.getByRole('button', { name: 'Get the new version' })
   // The page asks the app once a minute, so it's reloaded to ask now.
@@ -163,12 +165,12 @@ test('a Mac finds a newer signed version and offers the website, and ignores one
     return button(page).isVisible()
   }
 
-  record = signRelease({ version: '9.0.0', date: '2026-12-12', files: { mac: file } }, theirs.privateKey)
+  record = signRelease({ version: '9.0.0', date: '2026-12-12', files: { mac: file } }, { ed25519: ours.privateKey, mlDsa65: theirsMlDsa.privateKey })
   expect(await found(await computer.open(env))).toBe(false)
   await computer.app!.close()
 
   asked = 0
-  record = signRelease({ version: '9.0.0', date: '2026-12-12', files: { mac: file } }, ours.privateKey)
+  record = signRelease({ version: '9.0.0', date: '2026-12-12', files: { mac: file } }, { ed25519: ours.privateKey, mlDsa65: oursMlDsa.privateKey })
   const page = await computer.open(env)
   expect(await found(page)).toBe(true)
   await page.screenshot({ path: 'test-results/shots/update.png' })

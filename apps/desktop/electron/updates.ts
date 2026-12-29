@@ -10,7 +10,7 @@ import { once } from 'node:events'
 import { createWriteStream, readFileSync } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { compareVersions, INSTALLERS, LATEST_RECORD, MAX_RECORD, readRelease } from './release.ts'
+import { compareVersions, INSTALLERS, LATEST_RECORD, MAX_RECORD, readRelease, type ReleaseKeys } from './release.ts'
 
 export const CHECK_EVERY_MS = 4 * 60 * 60 * 1000
 const RECORD_TIMEOUT_MS = 30_000
@@ -27,7 +27,7 @@ export type UpdateDeps = {
   downloads: string
   /** The website's download section, for a Mac. */
   website: string
-  publicKey: string
+  publicKeys: ReleaseKeys
   /** Where an update is downloaded to. Emptied at start. */
   folder: string
   fetch: (url: string, init: { signal: AbortSignal }) => Promise<Response>
@@ -105,7 +105,7 @@ export function createUpdates(deps: UpdateDeps) {
     try {
       const response = await deps.fetch(`${deps.downloads}/${LATEST_RECORD}`, { signal: AbortSignal.timeout(RECORD_TIMEOUT_MS) })
       if (!response.ok) throw new Error(`The release record answered ${response.status}.`)
-      const release = readRelease(new TextDecoder().decode(await readLimited(response, MAX_RECORD)), deps.publicKey)
+      const release = readRelease(new TextDecoder().decode(await readLimited(response, MAX_RECORD)), deps.publicKeys)
       if (compareVersions(release.version, deps.version) <= 0) return
       const { mac, macUpdate } = release.files
       if (deps.platform === 'darwin' && deps.stageMac && macUpdate) {

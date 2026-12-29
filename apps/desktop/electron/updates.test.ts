@@ -1,4 +1,4 @@
-import { createHash, generateKeyPairSync } from 'node:crypto'
+import { createHash, generateKeyPairSync, verify, type KeyObject } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -9,9 +9,17 @@ import { serveUpdate, stageWithSquirrel } from './macUpdate.ts'
 import { compareVersions, readRelease, signRelease, type Release } from './release.ts'
 import { createUpdates, type UpdateDeps } from './updates.ts'
 
-const keys = generateKeyPairSync('ed25519')
-const other = generateKeyPairSync('ed25519')
-const publicKey = keys.publicKey.export({ type: 'spki', format: 'pem' }) as string
+const makeKeys = () => {
+  const [ed25519, mlDsa65] = [generateKeyPairSync('ed25519'), generateKeyPairSync('ml-dsa-65')]
+  const pem = (key: KeyObject) => key.export({ type: 'spki', format: 'pem' }) as string
+  return {
+    privateKeys: { ed25519: ed25519.privateKey, mlDsa65: mlDsa65.privateKey },
+    publicKeys: { ed25519: pem(ed25519.publicKey), mlDsa65: pem(mlDsa65.publicKey) },
+  }
+}
+const keys = makeKeys()
+const other = makeKeys()
+const { publicKeys } = keys
 const dir = mkdtempSync(join(tmpdir(), 'pinchword-updates-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
@@ -22,19 +30,46 @@ const release = (version: string) => releaseFor(version, '2026-12-12', { mac: MA
 
 describe('the release record', () => {
   it('reads back what was signed, and nothing signed by another key or changed after', () => {
-    const record = signRelease(release('0.2.0'), keys.privateKey)
-    expect(readRelease(record, publicKey)).toEqual(release('0.2.0'))
-    expect(() => readRelease(signRelease(release('0.2.0'), other.privateKey), publicKey)).toThrow(/signature/)
+    const record = signRelease(release('0.2.0'), keys.privateKeys)
+    expect(readRelease(record, publicKeys)).toEqual(release('0.2.0'))
+    expect(() => readRelease(signRelease(release('0.2.0'), other.privateKeys), publicKeys)).toThrow(/signature/)
     const changed = JSON.parse(record) as { release: string; signature: string }
     changed.release = changed.release.replace('0.2.0', '0.9.0')
-    expect(() => readRelease(JSON.stringify(changed), publicKey)).toThrow(/signature/)
+    expect(() => readRelease(JSON.stringify(changed), publicKeys)).toThrow(/signature/)
+  })
+
+  it('needs both signatures, each from its own key', () => {
+    const [ours, theirs] = [keys.privateKeys, other.privateKeys]
+    expect(() => readRelease(signRelease(release('0.2.0'), { ...ours, mlDsa65: theirs.mlDsa65 }), publicKeys)).toThrow(/signature/)
+    expect(() => readRelease(signRelease(release('0.2.0'), { ...ours, ed25519: theirs.ed25519 }), publicKeys)).toThrow(/signature/)
+    const record = JSON.parse(signRelease(release('0.2.0'), ours)) as Record<string, unknown>
+    const changed = (fields: Record<string, unknown>) => () => readRelease(JSON.stringify({ ...record, ...fields }), publicKeys)
+    for (const field of ['signature', 'signatureMlDsa65']) {
+      expect(changed({ [field]: undefined })).toThrow(/both keys/)
+      expect(changed({ [field]: null })).toThrow(/both keys/)
+      expect(changed({ [field]: '' })).toThrow(/signature/)
+      expect(changed({ [field]: String(record[field]).slice(4) })).toThrow(/signature/)
+    }
+    expect(changed({ signatureMlDsa65: record.signature })).toThrow(/signature/)
+    // A key of the wrong kind can't stand in for the other, even when it signed.
+    const oneKey = { ed25519: ours.ed25519, mlDsa65: ours.ed25519 }
+    expect(() => readRelease(signRelease(release('0.2.0'), oneKey), { ...publicKeys, mlDsa65: publicKeys.ed25519 })).toThrow(/ml-dsa-65/)
+  })
+
+  it('still reads in versions up to 1.0.1, which only know the Ed25519 signature', () => {
+    // What 1.0.1 does with a record, which fits in the 64 KiB it reads.
+    const record = signRelease(release('1.1.0'), keys.privateKeys)
+    const { release: text, signature } = JSON.parse(record) as { release: string; signature: string }
+    expect(verify(null, Buffer.from(text), publicKeys.ed25519, Buffer.from(signature, 'base64'))).toBe(true)
+    expect(JSON.parse(text)).toEqual(release('1.1.0'))
+    expect(Buffer.byteLength(record)).toBeLessThan(16 * 1024)
   })
 
   it('refuses a signed release whose files could be anything', () => {
     const odd = (change: (r: Release) => void) => {
       const r = release('0.2.0')
       change(r)
-      return () => readRelease(signRelease(r, keys.privateKey), publicKey)
+      return () => readRelease(signRelease(r, keys.privateKeys), publicKeys)
     }
     expect(odd((r) => (r.files.windows!.path = '../../evil.exe'))).toThrow(/windows/)
     expect(odd((r) => (r.files.mac!.path = 'download/v0.1.0/Pinchword-Mac.dmg'))).toThrow(/mac/)
@@ -43,7 +78,7 @@ describe('the release record', () => {
     expect(odd((r) => (r.version = '1.0'))).toThrow(/version/)
     const later = release('0.2.0')
     Object.assign(later.files, { linux: later.files.mac })
-    expect(readRelease(signRelease(later, keys.privateKey), publicKey).files).toEqual(release('0.2.0').files)
+    expect(readRelease(signRelease(later, keys.privateKeys), publicKeys).files).toEqual(release('0.2.0').files)
   })
 
   it('compares versions by number', () => {
@@ -95,13 +130,13 @@ function updater(platform: NodeJS.Platform, files: Record<string, Uint8Array | s
   const opened: string[] = []
   const warnings: string[] = []
   const updates = createUpdates({
-    platform, version: '0.1.0', downloads: 'https://downloads.test', website: 'https://pinchword.test/#download', publicKey, folder, fetch,
+    platform, version: '0.1.0', downloads: 'https://downloads.test', website: 'https://pinchword.test/#download', publicKeys, folder, fetch,
     run: (file, args) => runs.push({ file, args }), openExternal: (url) => opened.push(url), warn: (m) => warnings.push(m),
   })
   return { updates, asked, runs, opened, warnings, folder }
 }
 
-const published = (version: string, key = keys.privateKey) => ({
+const published = (version: string, key = keys.privateKeys) => ({
   'latest/download/release.json': signRelease(release(version), key),
   [`download/v${version}/Pinchword-Windows.exe`]: WINDOWS,
 })
@@ -135,7 +170,7 @@ describe('updating', () => {
   })
 
   it('offers nothing for the same or an older version, or a record signed by anyone else', async () => {
-    for (const files of [published('0.1.0'), published('0.0.9'), published('0.2.0', other.privateKey)]) {
+    for (const files of [published('0.1.0'), published('0.0.9'), published('0.2.0', other.privateKeys)]) {
       const { updates, asked } = updater('win32', files)
       await updates.check()
       expect(updates.current()).toBeNull()
@@ -186,13 +221,13 @@ describe('updating', () => {
 describe('a download that can’t be written', () => {
   it('gives up and checks again later instead of waiting forever', async () => {
     const big = new Uint8Array(4 * 1024 * 1024)
-    const files = { 'latest/download/release.json': signRelease(releaseFor('0.2.0', '2026-12-12', { mac: MAC, macUpdate: ZIP, windows: big }), keys.privateKey), 'download/v0.2.0/Pinchword-Windows.exe': big }
+    const files = { 'latest/download/release.json': signRelease(releaseFor('0.2.0', '2026-12-12', { mac: MAC, macUpdate: ZIP, windows: big }), keys.privateKeys), 'download/v0.2.0/Pinchword-Windows.exe': big }
     // A folder where the installer should be makes every write fail, as a full disk would.
     const { fetch } = site(files)
     const folder = mkdtempSync(join(dir, 'full-'))
     const warnings: string[] = []
     const updates = createUpdates({
-      platform: 'win32', version: '0.1.0', downloads: 'https://downloads.test', website: '', publicKey, folder,
+      platform: 'win32', version: '0.1.0', downloads: 'https://downloads.test', website: '', publicKeys, folder,
       fetch: async (url, init) => {
         if (url.endsWith('.exe')) mkdirSync(join(folder, 'Pinchword-Windows.exe'), { recursive: true })
         return fetch(url, init)
@@ -210,7 +245,7 @@ describe('a signed Mac', () => {
     const { fetch } = site(files)
     const warnings: string[] = []
     const updates = createUpdates({
-      platform: 'darwin', version: '0.1.0', downloads: 'https://downloads.test', website: 'https://pinchword.test/#download', publicKey,
+      platform: 'darwin', version: '0.1.0', downloads: 'https://downloads.test', website: 'https://pinchword.test/#download', publicKeys,
       folder: mkdtempSync(join(dir, 'mac-')), fetch, run: () => {}, openExternal: () => {}, stageMac, warn: (m) => warnings.push(m),
     })
     return { updates, warnings }

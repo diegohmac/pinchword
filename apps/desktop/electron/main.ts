@@ -7,7 +7,8 @@ import { anyRuns, resolveCli, stopRuns } from '../server/cli.ts'
 import { INSTALL_PAGES } from '../src/lib/engines.ts'
 import { stageWithSquirrel } from './macUpdate.ts'
 import { ORIGIN, pageServer } from './page.ts'
-import publicKey from './release-public.pem?raw'
+import mlDsa65 from './release-mldsa65-public.pem?raw'
+import ed25519 from './release-public.pem?raw'
 import { findCliFolders } from './shellPath.ts'
 import { CHECK_EVERY_MS, createUpdates, type Updates } from './updates.ts'
 
@@ -62,14 +63,14 @@ function guard() {
 
 /**
  * The updater, in an installed app built for a repo. Running from the code, the end to end tests can point
- * it at their own server and key instead. Its requests go through a session of their own, since the window's
+ * it at their own server and keys instead. Its requests go through a session of their own, since the window's
  * refuses everything that isn't the page.
  */
 function startUpdates(): Updates | null {
   const test = !app.isPackaged && process.env.PINCHWORD_UPDATES_URL
-    ? { downloads: process.env.PINCHWORD_UPDATES_URL, website: process.env.PINCHWORD_UPDATES_SITE ?? '', key: process.env.PINCHWORD_UPDATES_KEY ?? '' }
+    ? { downloads: process.env.PINCHWORD_UPDATES_URL, website: process.env.PINCHWORD_UPDATES_SITE ?? '', keys: { ed25519: process.env.PINCHWORD_UPDATES_KEY ?? '', mlDsa65: process.env.PINCHWORD_UPDATES_KEY_MLDSA65 ?? '' } }
     : null
-  const config = test ?? (app.isPackaged && __UPDATES__ ? { ...__UPDATES__, key: publicKey } : null)
+  const config = test ?? (app.isPackaged && __UPDATES__ ? { ...__UPDATES__, keys: { ed25519, mlDsa65 } } : null)
   if (!config) return null
   const network = session.fromPartition('updates')
   const found = createUpdates({
@@ -77,7 +78,7 @@ function startUpdates(): Updates | null {
     version: app.getVersion(),
     downloads: config.downloads,
     website: config.website,
-    publicKey: config.key,
+    publicKeys: config.keys,
     folder: join(app.getPath('temp'), 'Pinchword update'),
     fetch: (url, init) => network.fetch(url, { ...init, cache: 'no-store' }),
     run: (file, args) => spawn(file, args, { detached: true, stdio: 'ignore' }).unref(),

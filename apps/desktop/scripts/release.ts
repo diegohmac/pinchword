@@ -9,15 +9,18 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { INSTALLERS, LATEST_RECORD, MAX_INSTALLER, readRelease, RECORD, releasePath, signRelease, type Platform } from '../electron/release.ts'
+import { INSTALLERS, LATEST_RECORD, MAX_INSTALLER, readRelease, RECORD, releasePath, signRelease, type Platform, type ReleaseKeys } from '../electron/release.ts'
 import { assetsToUpload, builderArguments, MAC_SETTINGS, newestRelease, platformEnvironment, releaseFor, releaseNotes, releaseSettings, versionProblem, type Asset } from './releasePlan.ts'
 import { chainProblems, judgeWindowsFiles, listPortableExecutables, probeSigner, readRecord, verifyFiles, WINDOWS_SETTINGS } from './windowsSign.ts'
 
 const dryRun = process.argv.includes('--dry-run')
 const root = join(import.meta.dirname, '../../..')
 const desktop = join(root, 'apps/desktop')
-const privatePath = join(root, '.secrets/release-private.pem')
-const publicKey = readFileSync(join(desktop, 'electron/release-public.pem'), 'utf8')
+const privatePaths = { ed25519: join(root, '.secrets/release-private.pem'), mlDsa65: join(root, '.secrets/release-mldsa65-private.pem') }
+const publicKeys: ReleaseKeys = {
+  ed25519: readFileSync(join(desktop, 'electron/release-public.pem'), 'utf8'),
+  mlDsa65: readFileSync(join(desktop, 'electron/release-mldsa65-public.pem'), 'utf8'),
+}
 const settingsPath = join(root, '.secrets/release.env')
 const settings = existsSync(settingsPath) ? releaseSettings(readFileSync(settingsPath, 'utf8'), process.env, (file) => readFileSync(file, 'utf8')) : {}
 // A terminal that runs Electron as Node would break the build's checks.
@@ -61,8 +64,18 @@ const badVersion = versionProblem(version, tags, tagged, head)
 if (badVersion) problem(badVersion)
 
 // ---- what signing and uploading need ------------------------------------------------------------
-const privateKey = existsSync(privatePath) ? readFileSync(privatePath, 'utf8') : null
-if (!privateKey) problem(`${privatePath} is missing. Restore it from your copy. A new key would stop installed apps from taking updates.`)
+const missingKeys = Object.values(privatePaths).filter((path) => !existsSync(path))
+for (const path of missingKeys) problem(`${path} is missing. Restore it from your copy. A new key would stop installed apps from taking updates.`)
+const privateKeys: ReleaseKeys | null = missingKeys.length ? null
+  : { ed25519: readFileSync(privatePaths.ed25519, 'utf8'), mlDsa65: readFileSync(privatePaths.mlDsa65, 'utf8') }
+// Found out now rather than after the builds: each private key must be the other half of the one in the app.
+if (privateKeys) {
+  try {
+    readRelease(signRelease(releaseFor('0.0.0', '2026-01-01', { mac: new Uint8Array(1), macUpdate: new Uint8Array(1), windows: new Uint8Array(1) }), privateKeys), publicKeys)
+  } catch {
+    problem('The keys in .secrets don’t match the public keys built into the app.')
+  }
+}
 if (!succeeds('gh', ['auth', 'status'])) problem('The GitHub CLI isn’t logged in. Install it with Homebrew and run gh auth login.')
 else if (repo && output('gh', ['repo', 'view', repo, '--json', 'visibility', '--jq', '.visibility']).stdout.trim() !== 'PUBLIC') {
   problem(`${repo} isn’t a public repo on GitHub, so nobody could download the release.`)
@@ -116,10 +129,10 @@ if (existsSync(stamp) && readFileSync(stamp, 'utf8') === built && existsSync(joi
     files[platform] = readFileSync(join(folder, name))
     if (files[platform].byteLength > MAX_INSTALLER) problem(`${name} is larger than the app will download.`)
   }
-  if (privateKey) {
-    const record = signRelease(releaseFor(version, new Date().toISOString().slice(0, 10), files), privateKey)
-    // The app checks with the public key that's committed, so the release does too.
-    readRelease(record, publicKey)
+  if (privateKeys) {
+    const record = signRelease(releaseFor(version, new Date().toISOString().slice(0, 10), files), privateKeys)
+    // The app checks with the public keys that are committed, so the release does too.
+    readRelease(record, publicKeys)
     writeFileSync(join(folder, RECORD), record)
     // Only a real release, which got here past every check, leaves a build a rerun can reuse.
     if (repo && !dryRun) writeFileSync(stamp, built)
@@ -161,7 +174,7 @@ if (dryRun) {
 // ---- upload -------------------------------------------------------------------------------------
 const record = readFileSync(join(folder, RECORD), 'utf8')
 // What's staged must still be exactly what was signed.
-for (const [platform, file] of Object.entries(readRelease(record, publicKey).files)) {
+for (const [platform, file] of Object.entries(readRelease(record, publicKeys).files)) {
   const bytes = readFileSync(join(folder, INSTALLERS[platform as Platform]))
   if (bytes.byteLength !== file.size || createHash('sha512').update(bytes).digest('base64') !== file.sha512) {
     problem(`${folder} changed since it was built. Delete it and run the release again.`)

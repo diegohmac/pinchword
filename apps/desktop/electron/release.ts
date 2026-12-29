@@ -1,6 +1,9 @@
 // The release record: which version is out and the installers that make it. The release script writes it and
-// signs it, the app reads it and checks the signature against the public key built into it, so whoever can
+// signs it, the app reads it and checks the signatures against the public keys built into it, so whoever can
 // change the files of a GitHub release still can't get the app to run an installer we didn't release.
+// It's signed twice, with Ed25519 and with ML-DSA-65, which quantum computers aren't expected to break. The app
+// needs both, so forging a release takes breaking both. Versions up to 1.0.1 only know the Ed25519 one and pass
+// over the other, so `release` and `signature` have to stay as they are.
 import { createPublicKey, sign, verify, type KeyObject } from 'node:crypto'
 
 /** `mac` and `windows` are what people download. `macUpdate` is the zip an installed Mac app updates itself from. */
@@ -15,6 +18,8 @@ export const MAX_INSTALLER = 300 * 1024 * 1024
 /** A record is a few hundred bytes. Anything far bigger isn't one. */
 export const MAX_RECORD = 64 * 1024
 
+/** One key for each signature: both private halves to sign, both public halves to check. */
+export type ReleaseKeys = { ed25519: KeyObject | string; mlDsa65: KeyObject | string }
 export type ReleaseFile = { path: string; size: number; sha512: string }
 export type Release = { version: string; date: string; files: Partial<Record<Platform, ReleaseFile>> }
 
@@ -33,19 +38,30 @@ export function compareVersions(a: string, b: string): number {
 /** Where a version's installer lives, relative to the repo's releases address (`github.com/<repo>/releases`). */
 export const releasePath = (version: string, platform: Platform) => `download/v${version}/${INSTALLERS[platform]}`
 
-/** The record as published: the release as exact JSON text, and the Ed25519 signature of that text. */
-export function signRelease(release: Release, privateKey: KeyObject | string): string {
+/** The record as published: the release as exact JSON text, and both signatures of that text. */
+export function signRelease(release: Release, keys: ReleaseKeys): string {
   const text = JSON.stringify(release)
-  const signature = sign(null, Buffer.from(text), privateKey).toString('base64')
-  return `${JSON.stringify({ release: text, signature }, null, 2)}\n`
+  const signature = sign(null, Buffer.from(text), keys.ed25519).toString('base64')
+  const signatureMlDsa65 = sign(null, Buffer.from(text), keys.mlDsa65).toString('base64')
+  return `${JSON.stringify({ release: text, signature, signatureMlDsa65 }, null, 2)}\n`
 }
 
-/** The release in a published record. Throws unless the signature is good and every field is what a release has. */
-export function readRelease(record: string, publicKey: KeyObject | string): Release {
-  const key = typeof publicKey === 'string' ? createPublicKey(publicKey) : publicKey
-  const { release: text, signature } = JSON.parse(record) as { release?: unknown; signature?: unknown }
-  if (typeof text !== 'string' || typeof signature !== 'string') throw new Error('The record has no signed release.')
-  if (!verify(null, Buffer.from(text), key, Buffer.from(signature, 'base64'))) throw new Error('The release’s signature doesn’t match.')
+/** Whether `key` signed the text. The key has to be of the kind expected, so one can't stand in for the other. */
+function signed(text: string, signature: string, key: KeyObject | string, type: 'ed25519' | 'ml-dsa-65'): boolean {
+  const publicKey = typeof key === 'string' ? createPublicKey(key) : key
+  if (publicKey.asymmetricKeyType !== type) throw new Error(`The app’s ${type} key isn’t one.`)
+  return verify(null, Buffer.from(text), publicKey, Buffer.from(signature, 'base64'))
+}
+
+/** The release in a published record. Throws unless both signatures are good and every field is what a release has. */
+export function readRelease(record: string, keys: ReleaseKeys): Release {
+  const { release: text, signature, signatureMlDsa65 } = JSON.parse(record) as Record<string, unknown>
+  if (typeof text !== 'string' || typeof signature !== 'string' || typeof signatureMlDsa65 !== 'string') {
+    throw new Error('The record has no release signed with both keys.')
+  }
+  if (!signed(text, signature, keys.ed25519, 'ed25519') || !signed(text, signatureMlDsa65, keys.mlDsa65, 'ml-dsa-65')) {
+    throw new Error('The release’s signature doesn’t match.')
+  }
   const release = JSON.parse(text) as Release
   if (typeof release.version !== 'string' || !isVersion(release.version)) throw new Error('The release has no version.')
   if (typeof release.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(release.date)) throw new Error('The release has no date.')
